@@ -1,0 +1,39 @@
+erDiagram
+  INSTRUMENT {
+    int id PK
+    string bank
+    InstrumentType instrumentType
+    string productName
+    string network
+    string notes
+    string instrumentDisplayName
+    datetime createdAt
+    datetime updatedAt
+  }
+
+  FINANCIAL_ACCOUNT {
+    int account_id PK
+    string bank
+    AccountType account_type
+    string product_name
+    decimal min_balance
+    decimal credit_limit
+    decimal interest_rate
+    int statement_day
+    boolean is_active
+    datetime created_at
+  }
+
+  TRANSACTION {
+    int txn_id PK
+    int account_id FK
+    datetime txn_ts
+    decimal amount
+    TxnDirection direction
+    string merchant
+    string notes
+    datetime created_at
+  }
+
+  %% Relationships
+  FINANCIAL_ACCOUNT ||--o{ TRANSACTION : "has transactions"

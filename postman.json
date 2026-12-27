@@ -1,0 +1,469 @@
+{
+	"info": {
+		"_postman_id": "finance-tracker-api",
+		"name": "Finance Tracker API",
+		"description": "Complete API collection for Finance Tracker application with accounts, transactions, and balance snapshots",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Health Check",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{baseUrl}}/api/health",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "health"]
+				},
+				"description": "Check if the API server is running"
+			},
+			"response": []
+		},
+		{
+			"name": "Accounts",
+			"item": [
+				{
+					"name": "Create Account (Bank Account)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"instrument\": {\n    \"bank\": \"ICICI Bank\",\n    \"instrumentType\": \"BANK_ACCOUNT\",\n    \"productName\": \"Savings Account\",\n    \"instrumentDisplayName\": \"ICICI Savings\",\n    \"notes\": \"Primary savings account for daily transactions\",\n    \"network\": null\n  },\n  \"account\": {\n    \"account_type\": \"BANK\",\n    \"min_balance\": 10000.00\n  }\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/accounts",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "accounts"]
+						},
+						"description": "Create a new bank account with instrument details"
+					},
+					"response": []
+				},
+				{
+					"name": "Create Account (Credit Card)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"instrument\": {\n    \"bank\": \"HDFC Bank\",\n    \"instrumentType\": \"CREDIT_CARD\",\n    \"productName\": \"Regalia Credit Card\",\n    \"instrumentDisplayName\": \"HDFC Regalia\",\n    \"notes\": \"Premium credit card with travel benefits\",\n    \"network\": \"VISA\"\n  },\n  \"account\": {\n    \"account_type\": \"CREDIT\",\n    \"credit_limit\": 100000.00,\n    \"interest_rate\": 18.50,\n    \"statement_day\": 5\n  }\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/accounts",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "accounts"]
+						},
+						"description": "Create a new credit card account with instrument details"
+					},
+					"response": []
+				},
+				{
+					"name": "Get All Accounts",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/accounts",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "accounts"]
+						},
+						"description": "Get all financial accounts"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Bank Accounts Only",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/accounts?type=BANK",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "accounts"],
+							"query": [
+								{
+									"key": "type",
+									"value": "BANK"
+								}
+							]
+						},
+						"description": "Get only bank accounts"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Credit Accounts Only",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/accounts?type=CREDIT",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "accounts"],
+							"query": [
+								{
+									"key": "type",
+									"value": "CREDIT"
+								}
+							]
+						},
+						"description": "Get only credit accounts"
+					},
+					"response": []
+				},
+				{
+					"name": "Update Account",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"account\": {\n    \"min_balance\": 15000.00,\n    \"is_active\": true\n  }\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/accounts?id=1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "accounts"],
+							"query": [
+								{
+									"key": "id",
+									"value": "1"
+								}
+							]
+						},
+						"description": "Update an existing account (provide account ID in query parameter)"
+					},
+					"response": []
+				},
+				{
+					"name": "Delete Account",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/accounts?id=1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "accounts"],
+							"query": [
+								{
+									"key": "id",
+									"value": "1"
+								}
+							]
+						},
+						"description": "Delete an account and all its transactions (provide account ID in query parameter)"
+					},
+					"response": []
+				}
+			],
+			"description": "Account management endpoints"
+		},
+		{
+			"name": "Transactions",
+			"item": [
+				{
+					"name": "Create Transaction (Debit)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"account_id\": 1,\n  \"txn_ts\": \"2025-01-15T14:30:00.000Z\",\n  \"amount\": 2500.50,\n  \"direction\": \"DEBIT\",\n  \"merchant\": \"Amazon India\",\n  \"notes\": \"Electronics purchase - Laptop accessories\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/transactions",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "transactions"]
+						},
+						"description": "Create a debit transaction (money out)"
+					},
+					"response": []
+				},
+				{
+					"name": "Create Transaction (Credit)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"account_id\": 1,\n  \"txn_ts\": \"2025-01-01T09:00:00.000Z\",\n  \"amount\": 50000.00,\n  \"direction\": \"CREDIT\",\n  \"merchant\": \"Monthly Salary\",\n  \"notes\": \"January 2025 salary credit\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/transactions",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "transactions"]
+						},
+						"description": "Create a credit transaction (money in)"
+					},
+					"response": []
+				},
+				{
+					"name": "Get All Transactions",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/transactions",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "transactions"]
+						},
+						"description": "Get all transactions with default pagination"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Transactions for Specific Account",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/transactions?account_id=1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "transactions"],
+							"query": [
+								{
+									"key": "account_id",
+									"value": "1"
+								}
+							]
+						},
+						"description": "Get transactions for a specific account"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Debit Transactions Only",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/transactions?direction=DEBIT",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "transactions"],
+							"query": [
+								{
+									"key": "direction",
+									"value": "DEBIT"
+								}
+							]
+						},
+						"description": "Get only debit transactions"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Transactions by Date Range",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/transactions?from_date=2025-01-01&to_date=2025-01-31",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "transactions"],
+							"query": [
+								{
+									"key": "from_date",
+									"value": "2025-01-01"
+								},
+								{
+									"key": "to_date",
+									"value": "2025-01-31"
+								}
+							]
+						},
+						"description": "Get transactions within a specific date range"
+					},
+					"response": []
+				},
+				{
+					"name": "Update Transaction",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"amount\": 3000.00,\n  \"merchant\": \"Updated Amazon Purchase\",\n  \"notes\": \"Updated transaction details\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/transactions?id=1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "transactions"],
+							"query": [
+								{
+									"key": "id",
+									"value": "1"
+								}
+							]
+						},
+						"description": "Update an existing transaction (provide transaction ID in query parameter)"
+					},
+					"response": []
+				},
+				{
+					"name": "Delete Transaction",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/transactions?id=1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "transactions"],
+							"query": [
+								{
+									"key": "id",
+									"value": "1"
+								}
+							]
+						},
+						"description": "Delete a transaction (provide transaction ID in query parameter)"
+					},
+					"response": []
+				}
+			],
+			"description": "Transaction management endpoints"
+		},
+		{
+			"name": "Balance Snapshots",
+			"item": [
+				{
+					"name": "Get Latest Balance Snapshots",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/snapshots?latest=true",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "snapshots"],
+							"query": [
+								{
+									"key": "latest",
+									"value": "true"
+								}
+							]
+						},
+						"description": "Get the latest balance snapshot for each account"
+					},
+					"response": []
+				},
+				{
+					"name": "Get All Balance Snapshots",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/snapshots",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "snapshots"]
+						},
+						"description": "Get all balance snapshots"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Snapshots for Specific Account",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/snapshots?account_id=1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "snapshots"],
+							"query": [
+								{
+									"key": "account_id",
+									"value": "1"
+								}
+							]
+						},
+						"description": "Get balance snapshots for a specific account"
+					},
+					"response": []
+				},
+				{
+					"name": "Get Snapshots by Date Range",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{baseUrl}}/api/snapshots?from_date=2025-01-01&to_date=2025-01-31",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "snapshots"],
+							"query": [
+								{
+									"key": "from_date",
+									"value": "2025-01-01"
+								},
+								{
+									"key": "to_date",
+									"value": "2025-01-31"
+								}
+							]
+						},
+						"description": "Get balance snapshots within a specific date range"
+					},
+					"response": []
+				}
+			],
+			"description": "Balance snapshot endpoints for analytics"
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					""
+				]
+			}
+		},
+		{
+			"listen": "test",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					""
+				]
+			}
+		}
+	],
+	"variable": [
+		{
+			"key": "baseUrl",
+			"value": "http://localhost:3000",
+			"type": "string"
+		}
+	]
+}

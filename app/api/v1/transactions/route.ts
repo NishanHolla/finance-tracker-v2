@@ -1,0 +1,72 @@
+import { InputError, positiveMoney, validDate } from '@/lib/services/ledger-movements';
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "../../../lib/prisma";
+
+const mapTransaction = (transaction: any) => ({
+  txn_id: transaction.id,
+  source: transaction.source,
+  transfer_group: transaction.transferGroup,
+  movement_reference: transaction.referenceId && /^(transfer|repayment)_/.test(transaction.referenceId) ? transaction.referenceId : undefined,
+  account_id: transaction.accountId,
+  txn_ts: transaction.timestamp.toISOString(),
+  amount: Number(transaction.amount),
+  direction: transaction.direction,
+  merchant: transaction.merchant?.name ?? transaction.notes ?? "Unknown",
+  notes: transaction.notes,
+  created_at: transaction.createdAt.toISOString(),
+  account: transaction.account
+    ? {
+        account_id: transaction.account.id,
+        bank: transaction.account.product?.bank?.name ?? "",
+        product_name: transaction.account.product?.name ?? "",
+        account_type:
+          transaction.account.product?.type === "CREDIT_CARD"
+            ? "CREDIT"
+            : transaction.account.product?.type === "LOAN"
+            ? "LOAN"
+            : transaction.account.product?.type === "DEMAT"
+            ? "DEMAT"
+            : transaction.account.product?.type === "WALLET"
+            ? "WALLET"
+            : "BANK",
+      }
+    : undefined,
+});
+
+export async function GET(request: NextRequest) {
+  const { searchParams } = new URL(request.url);
+  const accountId = searchParams.get("accountId") ?? searchParams.get("account_id");
+  const merchantId = searchParams.get("merchantId") ?? searchParams.get("merchant_id");
+  const fromDate = searchParams.get("from_date") ?? searchParams.get("fromDate");
+  const toDate = searchParams.get("to_date") ?? searchParams.get("toDate");
+  const direction = searchParams.get("direction");
+  const limit = Math.min(parseInt(searchParams.get("limit") || "50"), 100);
+  const offset = parseInt(searchParams.get("offset") || "0");
+
+  const legacy = searchParams.get('source') === 'LEGACY';
+  const where: any = { source: legacy ? 'LEGACY' : 'BANK_STATEMENT' };
+  if (accountId) where.accountId = parseInt(accountId, 10);
+  if (merchantId) where.merchantId = parseInt(merchantId, 10);
+  if (direction) where.direction = direction;
+  if (fromDate) where.timestamp = { gte: new Date(fromDate) };
+  if (toDate) where.timestamp = { ...(where.timestamp ?? {}), lte: new Date(toDate) };
+
+  const total = await prisma.transaction.count({ where });
+  const transactions = await prisma.transaction.findMany({
+    where,
+    orderBy: { timestamp: "desc" },
+    take: limit,
+    skip: offset,
+    include: { account: { include: { product: { include: { bank: true } } } }, merchant: true },
+  });
+
+  return NextResponse.json({
+    transactions: transactions.map(mapTransaction),
+    pagination: { total, limit, offset },
+  });
+}
+
+const readOnly = () => NextResponse.json({ error: 'Transactions come from reviewed bank statements. Upload or review a bank statement to add entries; use Audit to classify them.' }, { status: 405 });
+export const POST = readOnly;
+export const PUT = readOnly;
+export const DELETE = readOnly;

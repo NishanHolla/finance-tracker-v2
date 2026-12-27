@@ -1,0 +1,34 @@
+{
+  "info": {
+    "_postman_id": "finance-tracker-api-v1",
+    "name": "Finance Tracker API v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/v1/health", "host":["{{baseUrl}}"], "path":["api","v1","health"] } }
+    },
+    {
+      "name": "Users",
+      "item": [
+        { "name": "List Users", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/v1/users" } } },
+        { "name": "Create User", "request": { "method": "POST", "header":[{"key":"Content-Type","value":"application/json"}], "body": { "mode":"raw", "raw": "{ \"name\": \"Alice\", \"email\": \"alice@example.com\" }" }, "url": { "raw": "{{baseUrl}}/api/v1/users" } } }
+      ]
+    },
+    {
+      "name": "Accounts",
+      "item": [
+        { "name": "List Accounts", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/v1/accounts" } } },
+        { "name": "Create Account", "request": { "method": "POST", "header":[{"key":"Content-Type","value":"application/json"}], "body": { "mode":"raw", "raw": "{ \"userId\": 1, \"productId\": 1, \"nickname\": \"Primary\" }" }, "url": { "raw": "{{baseUrl}}/api/v1/accounts" } } }
+      ]
+    },
+    {
+      "name": "Transactions",
+      "item": [
+        { "name": "List Transactions", "request": { "method": "GET", "url": { "raw": "{{baseUrl}}/api/v1/transactions" } } },
+        { "name": "Create Transaction", "request": { "method": "POST", "header":[{"key":"Content-Type","value":"application/json"}], "body": { "mode":"raw", "raw": "{ \"accountId\": 1, \"amount\": 100.50, \"direction\": \"DEBIT\" }" }, "url": { "raw": "{{baseUrl}}/api/v1/transactions" } } }
+      ]
+    }
+  ]
+}

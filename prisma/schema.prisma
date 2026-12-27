@@ -1,0 +1,462 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["public", "statements"]
+}
+
+// Reference enums
+enum SplitwiseDirection {
+  I_OWE
+  THEY_OWE
+
+  @@schema("public")
+}
+
+enum ProductType {
+  CREDIT_CARD
+  DEBIT_CARD
+  SAVINGS
+  CURRENT
+  WALLET
+  LOAN
+  DEMAT
+  GOLD
+  FD
+
+  @@schema("public")
+}
+
+enum CardNetwork {
+  VISA
+  MASTERCARD
+  RUPAY
+  AMEX
+  DINERS
+
+  @@schema("public")
+}
+
+enum TransactionDirection {
+  CREDIT
+  DEBIT
+
+  @@schema("public")
+}
+
+enum TransactionStatus {
+  PENDING
+  POSTED
+  FAILED
+  REVERSED
+
+  @@schema("public")
+}
+
+// Users of the application
+model User {
+  id        Int                @id @default(autoincrement())
+  name      String?
+  email     String             @unique
+  createdAt DateTime           @default(now())
+
+  // Relations
+  accounts  FinancialAccount[] @relation("UserAccounts")
+  emis      Emi[]              @relation("UserEmis")
+  goals     Goal[]             @relation("UserGoals")
+  splitwise SplitwiseEntry[]   @relation("UserSplitwise")
+
+  @@map("users")
+  @@schema("public")
+}
+
+// Banks master/reference table
+model Bank {
+  id             Int              @id @default(autoincrement())
+  name           String           @unique
+  shortName      String?
+  createdAt      DateTime         @default(now())
+
+  // Relations
+  accountProducts AccountProduct[] @relation("BankProducts")
+
+  @@map("banks")
+  @@schema("public")
+}
+
+// Products offered by banks (cards, savings products, loans, wallets)
+model AccountProduct {
+  id         Int         @id @default(autoincrement())
+  bankId     Int
+  name       String
+  type       ProductType
+  network    CardNetwork?
+  annualFee  Decimal?    @db.Decimal(10, 2)
+  createdAt  DateTime    @default(now())
+
+  // Relations
+  bank       Bank        @relation(fields: [bankId], references: [id], name: "BankProducts")
+  accounts   FinancialAccount[] @relation("ProductAccounts")
+
+  @@unique([bankId, name])
+  @@index([type])
+  @@map("account_products")
+  @@schema("public")
+}
+
+// An account owned by a user and tied to a product offered by a bank
+model FinancialAccount {
+  id               Int         @id @default(autoincrement())
+  userId           Int
+  productId        Int
+  nickname         String?
+  maskedNumber     String?     // last 4 or masked token
+  openedOn         DateTime?
+  closedOn         DateTime?
+  isActive         Boolean     @default(true)
+  openingBalance   Decimal     @default(0) @db.Decimal(14, 2)
+  currentBalance   Decimal?    @db.Decimal(14, 2)
+  availableBalance Decimal?    @db.Decimal(14, 2)
+  creditLimit      Decimal?    @db.Decimal(14, 2)
+  interestRate     Decimal?    @db.Decimal(5, 2)
+  statementDay     Int?
+  dueDay           Int?
+  grams            Decimal?    @db.Decimal(12, 4)
+  maturityDate     DateTime?
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  // Relations
+  user             User        @relation(fields: [userId], references: [id], name: "UserAccounts")
+  product          AccountProduct @relation(fields: [productId], references: [id], name: "ProductAccounts")
+  transactions     Transaction[]   @relation("AccountTransactions")
+  snapshots        BalanceSnapshot[] @relation("AccountSnapshots")
+  emis             Emi[]           @relation("AccountEmis")
+  goals            Goal[]          @relation("AccountGoals")
+  holdings         Holding[]       @relation("AccountHoldings")
+
+  @@index([userId])
+  @@index([productId])
+  @@unique([userId, productId, maskedNumber])
+  @@map("financial_accounts")
+  @@schema("public")
+}
+
+// Merchant categories (Groceries, Utilities, Travel, etc.)
+model MerchantCategory {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  createdAt DateTime @default(now())
+
+  merchants Merchant[] @relation("CategoryMerchants")
+
+  @@map("merchant_categories")
+  @@schema("public")
+}
+
+// Merchants (stores, payees). Avoid duplicated merchant names.
+model Merchant {
+  id         Int       @id @default(autoincrement())
+  name       String    @unique
+  categoryId Int?
+  createdAt  DateTime  @default(now())
+
+  category   MerchantCategory? @relation(fields: [categoryId], references: [id], name: "CategoryMerchants")
+  transactions Transaction[]    @relation("MerchantTransactions")
+
+  @@map("merchants")
+  @@schema("public")
+}
+
+// Transaction records for financial accounts
+model Transaction {
+  id          Int                  @id @default(autoincrement())
+  accountId   Int
+  merchantId  Int?
+  timestamp   DateTime             // actual transaction time
+  amount      Decimal              @db.Decimal(12, 2)
+  currency    String               @default("INR")
+  direction   TransactionDirection
+  status      TransactionStatus    @default(POSTED)
+  notes       String?
+  referenceId String?
+  source      String               @default("LEGACY")
+  transferGroup String?
+  importKey   String?
+  auditLabel  AuditTransactionLabel?
+  createdAt   DateTime             @default(now())
+
+  // Relations
+  account     FinancialAccount     @relation(fields: [accountId], references: [id], name: "AccountTransactions")
+  merchant    Merchant?            @relation(fields: [merchantId], references: [id], name: "MerchantTransactions")
+  tags        TransactionTag[] @relation("TransactionTags")
+
+  @@unique([accountId, importKey])
+  @@index([source, transferGroup])
+  @@index([timestamp])
+  @@index([accountId])
+  @@index([merchantId])
+  @@map("transactions")
+  @@schema("public")
+}
+
+// Periodic snapshots of balances for accounts (time-series)
+model BalanceSnapshot {
+  id          Int       @id @default(autoincrement())
+  accountId   Int
+  snapshotTime DateTime
+  balance     Decimal   @db.Decimal(14, 2)
+  createdAt   DateTime  @default(now())
+
+  account     FinancialAccount @relation(fields: [accountId], references: [id], name: "AccountSnapshots")
+
+  @@index([snapshotTime])
+  @@index([accountId, snapshotTime])
+  @@map("balance_snapshots")
+  @@schema("public")
+}
+
+// Tags for transactions (many-to-many)
+model Tag {
+  id        Int              @id @default(autoincrement())
+  name      String           @unique
+  createdAt DateTime         @default(now())
+
+  transactionTags TransactionTag[] @relation("TagTransactions")
+
+  @@map("tags")
+  @@schema("public")
+}
+
+// Join table for Transaction <-> Tag (explicit many-to-many)
+model TransactionTag {
+  transactionId Int
+  tagId         Int
+  createdAt     DateTime @default(now())
+
+  transaction   Transaction @relation(fields: [transactionId], references: [id], name: "TransactionTags")
+  tag           Tag         @relation(fields: [tagId], references: [id], name: "TagTransactions")
+
+  @@id([transactionId, tagId])
+  @@map("transaction_tags")
+  @@schema("public")
+}
+
+// EMI schedules attached to a credit card or loan account
+model Emi {
+  id           Int      @id @default(autoincrement())
+  userId       Int
+  accountId    Int
+  name         String
+  principal    Decimal  @db.Decimal(14, 2)
+  emiAmount    Decimal  @db.Decimal(14, 2)
+  totalMonths  Int
+  startDate    DateTime
+  paymentsMade Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user    User             @relation(fields: [userId], references: [id], name: "UserEmis")
+  account FinancialAccount @relation(fields: [accountId], references: [id], name: "AccountEmis")
+
+  @@index([userId])
+  @@index([accountId])
+  @@map("emis")
+  @@schema("public")
+}
+
+// Savings goals linked to a bank account (progress is isolated per goal)
+model Goal {
+  id              Int      @id @default(autoincrement())
+  userId          Int
+  accountId       Int
+  name            String
+  targetAmount    Decimal  @db.Decimal(14, 2)
+  savedTillNow    Decimal  @default(0) @db.Decimal(14, 2)
+  tenureMonths    Int
+  monthlyExpected Decimal  @db.Decimal(14, 2)
+  startDate       DateTime @default(now())
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user    User             @relation(fields: [userId], references: [id], name: "UserGoals")
+  account FinancialAccount @relation(fields: [accountId], references: [id], name: "AccountGoals")
+
+  @@index([userId])
+  @@index([accountId])
+  @@map("goals")
+  @@schema("public")
+}
+
+// Informal IOUs — money you borrowed or money others owe you
+model SplitwiseEntry {
+  id          Int                @id @default(autoincrement())
+  userId      Int
+  personName  String
+  direction   SplitwiseDirection
+  amount      Decimal            @db.Decimal(14, 2)
+  notes       String?
+  entryDate   DateTime           @default(now())
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], name: "UserSplitwise")
+
+  @@index([userId])
+  @@index([direction])
+  @@map("splitwise_entries")
+  @@schema("public")
+}
+
+// Stock / ETF / mutual fund units held in a demat account
+model Holding {
+  id          Int       @id @default(autoincrement())
+  accountId   Int
+  isin        String
+  scripName   String
+  quantity    Decimal   @db.Decimal(18, 4)
+  freeQty     Decimal?  @db.Decimal(18, 4)
+  rate        Decimal?  @db.Decimal(14, 4)
+  valuation   Decimal?  @db.Decimal(14, 2)
+  asOfDate    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  account FinancialAccount @relation(fields: [accountId], references: [id], name: "AccountHoldings")
+
+  @@unique([accountId, isin])
+  @@index([accountId])
+  @@index([isin])
+  @@map("holdings")
+  @@schema("public")
+}
+
+// Transactions parsed from statement uploads, housed under the "statements" schema
+model StatementTransaction {
+  id          Int      @id @default(autoincrement())
+  txnDate     String?  @map("txn_date")
+  description String?
+  debit       Decimal? @db.Decimal
+  credit      Decimal? @db.Decimal
+  balance     Decimal? @db.Decimal
+  accountName String?  @map("account_name")
+  accountId   Int?     @map("account_id")
+  tag         String?
+
+  @@map("transactions")
+  @@schema("statements")
+}
+
+
+// Manually entered INR-per-gram quote for the personal tracker.
+model GoldRate {
+  id        Int      @id @default(1)
+  perGram   Decimal  @db.Decimal(10, 2)
+  updatedAt DateTime @updatedAt
+
+  @@map("gold_rate")
+  @@schema("public")
+}
+
+// Personal audit workspace. Payroll estimates are separate from posted transactions.
+model AuditProfile {
+  id                  Int       @id @default(1)
+  openingDate         DateTime?
+  openingCash         Decimal?  @db.Decimal(14, 2)
+  openingInvestments  Decimal?  @db.Decimal(14, 2)
+  openingPF           Decimal?  @db.Decimal(14, 2)
+  openingLiabilities  Decimal?  @db.Decimal(14, 2)
+  reportedCash        Decimal?  @db.Decimal(14, 2)
+  reportedInvestments Decimal?  @db.Decimal(14, 2)
+  reportedPF          Decimal?  @db.Decimal(14, 2)
+  reportedLiabilities Decimal?  @db.Decimal(14, 2)
+  reportedOn          DateTime?
+  notes               String?
+  updatedAt           DateTime  @updatedAt
+  @@map("audit_profile")
+  @@schema("public")
+}
+
+model AuditJob {
+  id              Int      @id @default(autoincrement())
+  employer        String
+  title           String?
+  startDate       DateTime
+  endDate         DateTime?
+  monthlyGross    Decimal  @db.Decimal(14, 2)
+  monthlyTax      Decimal  @default(0) @db.Decimal(14, 2)
+  monthlyEmployeePF Decimal @default(0) @db.Decimal(14, 2)
+  monthlyEmployerPF Decimal @default(0) @db.Decimal(14, 2)
+  monthlyOtherDeductions Decimal @default(0) @db.Decimal(14, 2)
+  notes           String?
+  months          AuditSalaryMonth[]
+  documents       AuditDocument[]
+  updatedAt       DateTime @updatedAt
+  @@map("audit_jobs")
+  @@schema("public")
+}
+
+model AuditSalaryMonth {
+  id              Int      @id @default(autoincrement())
+  jobId           Int
+  month           String
+  gross           Decimal  @db.Decimal(14, 2)
+  tax             Decimal  @default(0) @db.Decimal(14, 2)
+  employeePF      Decimal  @default(0) @db.Decimal(14, 2)
+  employerPF      Decimal  @default(0) @db.Decimal(14, 2)
+  otherDeductions Decimal  @default(0) @db.Decimal(14, 2)
+  notes           String?
+  job             AuditJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  @@unique([jobId, month])
+  @@map("audit_salary_months")
+  @@schema("public")
+}
+
+model AuditEvent {
+  id        Int      @id @default(autoincrement())
+  kind      String
+  date      DateTime
+  amount    Decimal  @db.Decimal(14, 2)
+  label     String
+  notes     String?
+  @@index([date])
+  @@map("audit_events")
+  @@schema("public")
+}
+
+model AuditDocument {
+  id        String   @id @default(uuid())
+  filename  String
+  storedName String
+  mimeType  String
+  size      Int
+  kind      String
+  note      String?
+  jobId     Int?
+  month     String?
+  job       AuditJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  @@map("audit_documents")
+  @@schema("public")
+}
+
+model AuditAnswer {
+  key       String   @id
+  context   String
+  answer    String
+  updatedAt DateTime @updatedAt
+  @@map("audit_answers")
+  @@schema("public")
+}
+
+model AuditTransactionLabel {
+  transactionId Int @id
+  category String
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  @@map("audit_transaction_labels")
+  @@schema("public")
+}

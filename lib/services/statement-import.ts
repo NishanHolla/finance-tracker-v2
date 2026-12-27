@@ -1,0 +1,34 @@
+import { calculateTxnId } from '../utils/transaction-id';
+import { accountId, InputError, positiveMoney, validDate } from './ledger-movements';
+import { BANK_TYPES, matchBankTransfers } from './bank-transfers';
+
+export async function importStatement(db: any, body: any) {
+  const id = accountId(body.target_account_id);
+  if (!Array.isArray(body.transactions) || !body.transactions.length || body.transactions.length > 5000) throw new InputError('Select between 1 and 5,000 staged bank-statement rows.');
+  const ids = [...new Set(body.transactions.map((r: any) => accountId(r.statement_id)))];
+  return db.$transaction(async (tx: any) => {
+    const account = await tx.financialAccount.findUnique({ where: { id }, include: { product: true } });
+    if (!account || !account.isActive || !BANK_TYPES.includes(account.product.type)) throw new InputError('Statements require an open bank account.');
+    // Serialize imports and transfer matching for all accounts owned by this user.
+    await tx.$queryRaw`SELECT id FROM public.financial_accounts WHERE "userId" = ${account.userId} ORDER BY id FOR UPDATE`;
+    const staged = await tx.statementTransaction.findMany({ where: { id: { in: ids }, accountId: id } });
+    if (staged.length !== ids.length) throw new InputError('Rows must come from statements staged for this bank account. Re-upload legacy or unassigned rows.');
+    const rows = staged.map((row: any) => {
+      const debit = Number(row.debit ?? 0), credit = Number(row.credit ?? 0);
+      if ((debit > 0) === (credit > 0) || debit < 0 || credit < 0) throw new InputError('Review the debit/credit amounts before import.');
+      const timestamp = validDate(row.txnDate), amount = positiveMoney(String(debit > 0 ? row.debit : row.credit));
+      const direction = debit > 0 ? 'DEBIT' : 'CREDIT', description = row.description ?? '';
+      const key = calculateTxnId({ date: timestamp, direction, amount: amount.toString(), description });
+      return { accountId: id, timestamp, amount, direction, status: 'POSTED', notes: description, referenceId: key, importKey: key, source: 'BANK_STATEMENT' };
+    });
+    const existing = await tx.transaction.findMany({ where: { accountId: id, source: 'BANK_STATEMENT' } });
+    const seen = new Set(existing.map((r: any) => r.importKey));
+    const fresh = rows.filter((r: any) => { if (seen.has(r.importKey)) return false; seen.add(r.importKey); return true; });
+    // Legacy fingerprints must not suppress the verified statement entry.
+    const keys = fresh.map((r: any) => r.importKey);
+    await tx.transaction.updateMany({ where: { accountId: id, source: 'LEGACY', importKey: { in: keys } }, data: { importKey: null } });
+    const result = fresh.length ? await tx.transaction.createMany({ data: fresh, skipDuplicates: true }) : { count: 0 };
+    const matchedTransfers = await matchBankTransfers(tx, account.userId);
+    return { success: true, count: result.count, skipped: rows.length - result.count, matchedTransfers };
+  }, { timeout: 30000 });
+}

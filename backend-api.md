@@ -4,6 +4,7 @@ The application is local-only until authentication is implemented. Routes return
 
 | Endpoint | Purpose |
 | --- | --- |
+| `/api/v1/workspaces` | List/create/rename local finance workspaces |
 | `/api/v1/accounts` | Account metadata and server-calculated balances |
 | `/api/v1/transactions` | Read bank-statement ledger; `source=LEGACY` reads retained legacy records |
 | `/api/statement-parser/upload` | Parse bank PDF using `file` and selected bank `accountId` |
@@ -29,3 +30,5 @@ Example import after staging:
 ```
 
 IDs in this example are placeholders. Use the IDs returned for the selected bank account. An import is atomic and duplicate-safe. See the README for balance, transfer-matching and statement-coverage limitations.
+
+Financial requests must include `x-finance-workspace: WORKSPACE_ID`; missing or unknown selections return 400/404. IDs in payloads cannot move records into another workspace. The users compatibility endpoint exposes the same workspace operations. Workspaces are local organizational profiles, without logins.

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState, useEffect, Suspense } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 import { FinancialAccount, Transaction, CalculatedBalance, Holding, SplitwiseEntry } from './types';
 import { apiClient } from './lib/api';
 import InstrumentsTab from './components/InstrumentsTab';
@@ -14,8 +14,10 @@ import EmisTab from './components/EmisTab';
 import GoalsTab from './components/GoalsTab';
 import GoldRateSettings from './components/GoldRateSettings';
 import AuditTab from './components/AuditTab';
+import InsightsTab from './components/InsightsTab';
 
 type TabId =
+  | 'insights'
   | 'instruments'
   | 'holdings'
   | 'wallets'
@@ -27,6 +29,7 @@ type TabId =
   | 'audit';
 
 const VALID_TABS: TabId[] = [
+  'insights',
   'instruments',
   'holdings',
   'wallets',
@@ -40,9 +43,10 @@ const VALID_TABS: TabId[] = [
 
 function DashboardInner() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const tabParam = searchParams.get('tab');
   const initialTab: TabId =
-    tabParam && VALID_TABS.includes(tabParam as TabId) ? (tabParam as TabId) : 'instruments';
+    tabParam && VALID_TABS.includes(tabParam as TabId) ? (tabParam as TabId) : 'insights';
 
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
   const [accounts, setAccounts] = useState<FinancialAccount[]>([]);
@@ -54,9 +58,7 @@ function DashboardInner() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (tabParam && VALID_TABS.includes(tabParam as TabId)) {
-      setActiveTab(tabParam as TabId);
-    }
+    setActiveTab(tabParam && VALID_TABS.includes(tabParam as TabId) ? tabParam as TabId : 'insights');
   }, [tabParam]);
 
   useEffect(() => {
@@ -118,6 +120,7 @@ function DashboardInner() {
         case 'emis':
         case 'goals':
         case 'audit':
+        case 'insights':
           break;
       }
     } catch (error) {
@@ -128,18 +131,13 @@ function DashboardInner() {
   };
 
   const walletCount = accounts.filter((a) => a.account_type === 'WALLET').length;
-  const selfLoading = activeTab === 'emis' || activeTab === 'goals' || activeTab === 'audit';
+  const selfLoading = activeTab === 'insights' || activeTab === 'emis' || activeTab === 'goals' || activeTab === 'audit';
 
   const navItems: { id: TabId; label: string; count?: number }[] = [
-    { id: 'instruments', label: 'Instruments', count: accounts.length },
-    { id: 'holdings', label: 'Holdings', count: holdings.length },
-    { id: 'wallets', label: 'Wallets', count: walletCount },
-    { id: 'transactions', label: 'Transactions', count: transactions.length },
-    { id: 'balances', label: 'Balances', count: balances.length },
-    { id: 'splitwise', label: 'Splitwise', count: splitwiseEntries.length },
-    { id: 'emis', label: 'EMIs' },
-    { id: 'goals', label: 'Goals' },
-    { id: 'audit', label: 'Audit tracker' },
+    {id:'insights',label:'Insights'}, {id:'instruments',label:'Accounts'},
+    {id:'transactions',label:'Transactions'}, {id:'balances',label:'Balances'},
+    {id:'holdings',label:'Holdings'}, {id:'audit',label:'Audit tracker'},
+    {id:'emis',label:'EMIs'}, {id:'goals',label:'Goals'}, {id:'splitwise',label:'Money owed'},
   ];
 
   return (
@@ -158,13 +156,13 @@ function DashboardInner() {
               href="/holdings-parser"
               className="inline-flex items-center justify-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
             >
-              Holdings Parser
+              Import holdings
             </Link>
             <Link
               href="/statement-parser"
               className="inline-flex items-center justify-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
             >
-              Statement Parser
+              Upload bank statement
             </Link>
           </div>
         </div>
@@ -175,7 +173,7 @@ function DashboardInner() {
               {navItems.map((item) => (
                 <button
                   key={item.id}
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => {setActiveTab(item.id);router.push('/?tab='+item.id,{scroll:false});}}
                   className={`flex items-center justify-between gap-2 px-3 py-2 rounded-md text-sm font-medium whitespace-nowrap text-left ${
                     activeTab === item.id
                       ? 'bg-blue-50 text-blue-700'
@@ -201,6 +199,7 @@ function DashboardInner() {
               </div>
             ) : (
               <>
+                {activeTab === 'insights' && <InsightsTab />}
                 {activeTab === 'instruments' && (
                   <InstrumentsTab accounts={accounts} onRefresh={fetchData} />
                 )}

@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { accountId, InputError } from './ledger-movements';
+import { importStatement } from './statement-import';
 import { normalizeStatementDate } from '../parsers/statement';
 
 function amount(value: unknown, signed = false): Prisma.Decimal | null {
@@ -24,11 +25,15 @@ export async function stageStatement(db: any, body: any) {
     const accounts = await tx.financialAccount.findMany({ where: { isActive: true, product: { type: { in: ['SAVINGS','CURRENT','DEBIT_CARD'] } }, ...(targetId ? { id: targetId } : { OR: [{ nickname: suppliedName }, { product: { name: suppliedName } }] }) }, include: { product: true } });
     if (accounts.length !== 1) throw new InputError(accounts.length ? 'This account name is ambiguous. Select the account again.' : 'The selected bank account was not found.', 400);
     const account = accounts[0];
-    await tx.$queryRaw`SELECT id FROM public.financial_accounts WHERE id = ${account.id} FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM public.financial_accounts WHERE "userId" = ${account.userId} ORDER BY id FOR UPDATE`;
     const accountName = account.nickname || account.product.name;
     // Staging preserves reviewed source rows. Final ledger import enforces per-account deduplication.
-    await tx.statementTransaction.createMany({ data: rows.map((row: any) => ({ ...row, accountName, accountId: account.id })) });
-    return { message: `Staged ${rows.length} transaction(s) in statements.transactions.`, count: rows.length };
+    const saved = await tx.statementTransaction.createManyAndReturn({ data: rows.map((row: any) => ({ ...row, userId: account.userId, accountName, accountId: account.id })), select: { id: true } });
+    if (body.importNow) {
+      const result = await importStatement({ $transaction: async (run: any) => run(tx) }, { target_account_id: account.id, transactions: saved.map((row: any) => ({ statement_id: row.id })) });
+      return { ...result, message: `Imported ${result.count} rows; skipped ${result.skipped} duplicates. Matched ${result.matchedTransfers} own-account transfers.` };
+    }
+    return { message: `Saved ${rows.length} reviewed statement rows.`, count: rows.length };
 
   }, { timeout: 30000 });
 }

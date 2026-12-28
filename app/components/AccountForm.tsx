@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceFetch } from '@/lib/workspaces/client';
+
 import { useEffect, useState } from 'react';
 import { InvestmentType, InstrumentType, AccountType, FinancialAccount } from '../types';
 import { apiClient } from '../lib/api';
@@ -102,7 +104,7 @@ export default function AccountForm({
   const [goldRate, setGoldRate] = useState<number | null>(null);
   useEffect(() => {
     let active = true;
-    fetch('/api/v1/gold-rate', { cache: 'no-store' })
+    workspaceFetch('/api/v1/gold-rate', { cache: 'no-store' })
       .then(response => response.ok ? response.json() : null)
       .then(data => { if (active) setGoldRate(data?.rate ? Number(data.rate.perGram) : null); })
       .catch(() => {});

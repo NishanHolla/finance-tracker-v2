@@ -1,6 +1,6 @@
+import { withWorkspace, workspaceFailure, type WorkspaceContext } from '@/lib/workspaces/server';
 import { InputError, positiveMoney, validDate } from '@/lib/services/ledger-movements';
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "../../../lib/prisma";
 
 const mapTransaction = (transaction: any) => ({
   txn_id: transaction.id,
@@ -33,7 +33,7 @@ const mapTransaction = (transaction: any) => ({
     : undefined,
 });
 
-export async function GET(request: NextRequest) {
+export const GET = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   const { searchParams } = new URL(request.url);
   const accountId = searchParams.get("accountId") ?? searchParams.get("account_id");
   const merchantId = searchParams.get("merchantId") ?? searchParams.get("merchant_id");
@@ -64,7 +64,7 @@ export async function GET(request: NextRequest) {
     transactions: transactions.map(mapTransaction),
     pagination: { total, limit, offset },
   });
-}
+});
 
 const readOnly = () => NextResponse.json({ error: 'Transactions come from reviewed bank statements. Upload or review a bank statement to add entries; use Audit to classify them.' }, { status: 405 });
 export const POST = readOnly;

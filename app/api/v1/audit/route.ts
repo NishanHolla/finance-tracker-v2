@@ -1,16 +1,16 @@
+import { withWorkspace, workspaceFailure, type WorkspaceContext } from '@/lib/workspaces/server';
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
 import { auditData } from '@/lib/services/audit-data';
 import { AUDIT_CATEGORIES, ledgerCategory } from '@/lib/services/audit-report';
 import { auditDate, auditMoney, auditText, salaryValues, eventData } from '@/lib/services/audit-validation';
 import { accountId, InputError } from '@/lib/services/ledger-movements';
 
-export async function GET(request: NextRequest) {
-  try { return NextResponse.json(await auditData(new URL(request.url).searchParams.get('asOf') ?? undefined), { headers: { 'Cache-Control': 'no-store' } }); }
+export const GET = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
+  try { return NextResponse.json(await auditData(new URL(request.url).searchParams.get('asOf') ?? undefined, prisma), { headers: { 'Cache-Control': 'no-store' } }); }
   catch (error) { return failure(error); }
-}
+});
 
-export async function POST(request: NextRequest) {
+export const POST = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   try {
     const body = await request.json();
     if (!body || typeof body !== 'object') throw new InputError('Invalid audit request.');
@@ -33,12 +33,12 @@ export async function POST(request: NextRequest) {
       const data: any = { ...salaryValues(body), notes: auditText(body.notes, 'notes') };
       await prisma.auditSalaryMonth.upsert({ where: { jobId_month: { jobId, month } }, create: { jobId, month, ...data }, update: data });
     } else if (body.action === 'event') {
-      const data = eventData(body);
+      const data = { ...eventData(body), userId: workspaceId };
       if (body.id) await prisma.auditEvent.update({ where: { id: accountId(body.id) }, data }); else await prisma.auditEvent.create({ data });
     } else if (body.action === 'answer') {
       const key = auditText(body.key, 'question key', true, 80), context = auditText(body.context, 'question context', true, 1000), answer = auditText(body.answer, 'answer', true);
       if (!/^[a-z0-9-]+$/.test(key)) throw new InputError('Invalid question key.');
-      await prisma.auditAnswer.upsert({ where: { key }, create: { key, context, answer }, update: { context, answer } });
+      await prisma.auditAnswer.upsert({ where: { userId_key: { userId: workspaceId, key } }, create: { userId: workspaceId, key, context, answer }, update: { context, answer } });
     } else if (body.action === 'classify') {
       const id = accountId(body.transactionId);
       if (!AUDIT_CATEGORIES.includes(body.category)) throw new InputError('Invalid classification.');
@@ -49,7 +49,9 @@ export async function POST(request: NextRequest) {
       if ((tx.transferGroup || /^(transfer|repayment|emi)_/.test(tx.referenceId ?? '')) && body.category !== ledgerCategory(tx)) throw new InputError('Paired transfers and principal payments are automatically excluded.');
       if (['INCOME', 'REFUND'].includes(body.category) && tx.direction !== 'CREDIT') throw new InputError('Income/refunds must be credit entries.');
       if (['EXPENSE', 'TAX', 'CARD_PAYMENT'].includes(body.category) && tx.direction !== 'DEBIT') throw new InputError('Expenses/taxes must be debit entries.');
-      await prisma.auditTransactionLabel.upsert({ where: { transactionId: id }, create: { transactionId: id, category: body.category }, update: { category: body.category } });
+      const spendingCategory = ['EXPENSE','REFUND'].includes(body.category)
+        ? (typeof body.spendingCategory === 'string' ? body.spendingCategory.trim().slice(0,60) || null : tx.auditLabel?.spendingCategory ?? null) : null;
+      await prisma.auditTransactionLabel.upsert({ where: { transactionId: id }, create: { transactionId: id, category: body.category, spendingCategory }, update: { category: body.category, spendingCategory } });
     } else if (body.action === 'delete') {
       if (body.entity === 'job') await prisma.auditJob.delete({ where: { id: accountId(body.id) } });
       else if (body.entity === 'month') await prisma.auditSalaryMonth.delete({ where: { id: accountId(body.id) } });
@@ -58,8 +60,9 @@ export async function POST(request: NextRequest) {
     } else throw new InputError('Unknown audit action.');
     return NextResponse.json({ success: true });
   } catch (error) { return failure(error); }
-}
+});
 function failure(error: unknown) {
+  if ((error as any)?.code === 'P2025') return workspaceFailure(error);
   if (error instanceof InputError) return NextResponse.json({ error: error.message }, { status: error.status });
   if (error instanceof SyntaxError) return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   console.error('Audit request failed');

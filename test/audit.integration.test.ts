@@ -9,13 +9,14 @@ async function transactionTest(fn: (tx: any) => Promise<void>) {
 describe('audit persistence', () => {
   it('replaces an actual month without duplicates and retains document metadata after a job is removed', async () => {
     await transactionTest(async tx => {
-      const job = await tx.auditJob.create({ data: { employer:'Audit regression '+randomUUID(),startDate:new Date('2026-01-01'),monthlyGross:'10000' } });
+      const user = await tx.user.create({data:{name:'Audit test',email:randomUUID()+'@example.invalid'}});
+      const job = await tx.auditJob.create({ data: { userId:user.id, employer:'Audit regression '+randomUUID(),startDate:new Date('2026-01-01'),monthlyGross:'10000' } });
       const where={jobId_month:{jobId:job.id,month:'2026-01'}};
       await tx.auditSalaryMonth.upsert({where,create:{jobId:job.id,month:'2026-01',gross:'10000'},update:{gross:'10000'}});
       await tx.auditSalaryMonth.upsert({where,create:{jobId:job.id,month:'2026-01',gross:'12000'},update:{gross:'12000'}});
       expect(await tx.auditSalaryMonth.count({where:{jobId:job.id}})).toBe(1);
       expect((await tx.auditSalaryMonth.findUnique({where})).gross.toString()).toBe('12000');
-      const document = await tx.auditDocument.create({data:{filename:'test.pdf',storedName:randomUUID()+'.pdf',mimeType:'application/pdf',size:10,kind:'SALARY',jobId:job.id,month:'2026-01'}});
+      const document = await tx.auditDocument.create({data:{userId:user.id,filename:'test.pdf',storedName:randomUUID()+'.pdf',mimeType:'application/pdf',size:10,kind:'SALARY',jobId:job.id,month:'2026-01'}});
       await tx.auditJob.delete({where:{id:job.id}});
       expect(await tx.auditSalaryMonth.count({where:{jobId:job.id}})).toBe(0);
       expect((await tx.auditDocument.findUnique({where:{id:document.id}})).jobId).toBeNull();
@@ -31,7 +32,7 @@ describe('audit persistence', () => {
       const transaction=await tx.transaction.create({data:{accountId:account.id,amount:'10',direction:'DEBIT',timestamp:new Date()}});
       await tx.auditTransactionLabel.upsert({where:{transactionId:transaction.id},create:{transactionId:transaction.id,category:'EXPENSE'},update:{category:'EXPENSE'}});
       expect((await tx.transaction.findUnique({where:{id:transaction.id}})).amount.toString()).toBe('10');
-      const answer=await tx.auditAnswer.create({data:{key:'test-'+marker,context:'gap-100',answer:'Missing cash receipt'}});
+      const answer=await tx.auditAnswer.create({data:{userId:user.id,key:'test-'+marker,context:'gap-100',answer:'Missing cash receipt'}});
       expect(answer.context).toBe('gap-100');
       await tx.transaction.delete({where:{id:transaction.id}});
       expect(await tx.auditTransactionLabel.findUnique({where:{transactionId:transaction.id}})).toBeNull();

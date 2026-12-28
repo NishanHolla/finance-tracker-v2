@@ -1,0 +1,11 @@
+'use client';
+import {useState} from 'react';
+import {workspaceFetch} from '@/lib/workspaces/client';
+export const SPENDING_CATEGORIES=['Housing','Groceries','Dining','Transport','Shopping','Utilities','Subscriptions','Health','Travel','Education','Gifts','Other'];
+const labels:Record<string,string>={UNCLASSIFIED:'Needs review',INCOME:'Income',EXPENSE:'Living expense',REFUND:'Expense refund',TAX:'Tax',CARD_PAYMENT:'Card bill payment',INVESTMENT:'Investment movement',LOAN_PRINCIPAL:'Loan principal',IGNORE:'Exclude',TRANSFER:'Own-account transfer'};
+export default function FlowClassification({row,onSaved}:{row:any;onSaved:()=>void|Promise<void>}){
+ const[busy,setBusy]=useState(false),[error,setError]=useState('');
+ async function save(category:string,spendingCategory?:string){setBusy(true);setError('');try{const r=await workspaceFetch('/api/v1/audit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'classify',transactionId:row.id,category,spendingCategory})});const d=await r.json();if(!r.ok)throw new Error(d.error);await onSaved();}catch(e){setError(e instanceof Error?e.message:'Could not classify');}finally{setBusy(false);}}
+ const cls='w-full rounded border border-gray-300 bg-white px-2 py-1.5 text-sm text-gray-900';
+ return <div className="min-w-[160px] space-y-2"><select aria-label={'Classification for transaction '+row.id} value={row.category} disabled={busy||row.automatic||row.currency&&row.currency!=='INR'} onChange={e=>save(e.target.value)} className={cls}>{Object.entries(labels).filter(([k])=>(k!=='TRANSFER'||row.automatic)&&!(['INCOME','REFUND'].includes(k)&&row.direction!=='CREDIT')&&!(['EXPENSE','TAX','CARD_PAYMENT'].includes(k)&&row.direction!=='DEBIT')).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select>{['EXPENSE','REFUND'].includes(row.category)&&<select aria-label={'Spending category for transaction '+row.id} value={SPENDING_CATEGORIES.includes(row.spendingCategory)?row.spendingCategory:''} disabled={busy} onChange={e=>save(row.category,e.target.value)} className={cls}><option value="">Choose spending category</option>{SPENDING_CATEGORIES.map(c=><option key={c}>{c}</option>)}</select>}{error&&<p role="alert" className="text-xs text-red-700">{error}</p>}</div>;
+}

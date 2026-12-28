@@ -20,6 +20,18 @@ For Supabase on IPv4, use the **session pooler** host and `postgres.PROJECT_REF`
 
 Authentication is not implemented. Keep the running application on loopback until access control is added. A public source repository does not publish your database or local attachment directory.
 
+## Workspaces and appearance
+
+Use the **Workspace** dropdown at the top of every page to keep Personal, Business, Family or other finances separate. **New workspace** creates an empty workspace; **Edit workspace** changes its name and type. No email or login is required. Selection is remembered separately in each browser tab, so different workspaces can stay open side by side.
+
+Accounts, transaction lists and totals, statement staging/imports, holdings, EMIs, goals, IOUs, gold quotes, audit figures/jobs/answers and supporting documents all follow the selected workspace. Switching resets open forms and parser previews. Own-account transfer detection stays inside one workspace: a transfer to another person's/business's workspace is not automatically treated as an internal transfer.
+
+The server requires the `x-finance-workspace` header for financial endpoints. Browser requests attach it automatically, including attachment downloads. This selector organizes a trusted local installation; it does not provide login authentication or restrict which workspaces someone using the installation can choose.
+
+Existing accounts keep their existing owner IDs. Previously global audit records and the gold quote move to the first existing workspace, and old statement staging follows its linked account where available. Unassigned staging belongs to the first workspace. The migration preserves financial data. Run `npm run db:migrate` after pulling these changes.
+
+Use the **Dark mode / Light mode** button beside the workspace controls. The theme follows the system preference initially, then remembers your choice in this browser across workspaces and page reloads. Forms, parser previews, grids and charts share the selected theme.
+
 ## Bank statements and balances
 
 Bank statements are the source of truth for transaction cash flows. Open **Statement Parser**, select an existing open bank account, upload a text-based bank PDF, review the parsed rows, and stage them. Then open **Transactions → Import reviewed rows** to import those saved rows into that same account.
@@ -66,3 +78,15 @@ The holdings parser supports Upstox/NSDL-style reports. Full-report replacement 
 Keep credentials, financial PDFs, CSV exports and attachments outside Git. `.env`, `local-data/`, local exports and parser caches are ignored. Examples use synthetic data. Never publish a database backup or personal statement as a fixture.
 
 Project code is licensed under **MIT + NO CLAUDE (MITNC-1.0)**; see [LICENSE](LICENSE). The frozen [upstream MITNC-1.0 text](https://github.com/the-shop/mitnc/blob/8dea197056e82416279401cd7223d6ff8ad0f198/versions/MITNC-1.0/LICENSE) is used with the project's copyright notice. This custom license is source-available and includes an exclusion; it is not the standard MIT license or an OSI open-source license. Third-party dependencies retain their own licenses.
+
+## Demo workspace and historical insights
+
+Run `npm run db:generate`, `npm run db:migrate`, then `npm run db:seed`. The seed creates **Demo — sample finances**, isolated from your own workspaces. Re-running it upserts the demonstration records rather than duplicating the same bank entries. All names, identifiers, amounts and documents are fictional.
+
+The demo includes 18 months of bank entries, changing income, dining habits, subscriptions, travel spikes, refunds, linked and unmatched transfers, investments, gold, a fixed deposit, card/loan estimates, goals, IOUs, payroll schedules and actual months, audit adjustments, explanations and private PDF attachments. Download practice PDFs from Insights. Use **Demo Import Practice** for the bank PDF and **Demo Portfolio** for the holdings PDF.
+
+Insights is the landing view: monthly income/outflows, recorded bank cash history, category composition and changes, weekday rhythm, a clickable spending calendar, top merchants and recurring-payment candidates. Filter by dates/account and drill into transactions. The same classification and spending-category controls power Insights and Audit. Unknown flows remain separate. Months without entries are not assumed to have complete statement coverage. Investment/loan/card valuations remain latest recorded estimates; the charts do not invent historical investment returns or itemized card purchases.
+
+Bank PDF flow: **select workspace → select bank → upload → review → import → classify → insights**. Review and final import now share one atomic action; the staged-row importer remains available for previously saved previews. Wallets live under Accounts rather than needing their own navigation item.
+
+Remaining modelling limits: full statement-period coverage and opening/closing-balance reconciliation need explicit statement-batch metadata; historical investment net worth needs dated valuations; bank-only ingestion cannot reveal cash purchases or card purchase detail. The audit remains the independent evidence/reconciliation view.

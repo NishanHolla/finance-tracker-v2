@@ -1,13 +1,13 @@
+import { withWorkspace, workspaceFailure, type WorkspaceContext } from '@/lib/workspaces/server';
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { validGoldRate } from "@/lib/utils/gold-valuation";
 
-export async function GET() {
+export const GET = withWorkspace(async (request: Request, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   const rate = await prisma.goldRate.findUnique({ where: { id: 1 } });
   return NextResponse.json({ rate: rate ? { perGram: rate.perGram.toString(), updatedAt: rate.updatedAt.toISOString() } : null });
-}
+});
 
-export async function PUT(request: NextRequest) {
+export const PUT = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   let body;
   try { body = await request.json(); } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
@@ -21,4 +21,4 @@ export async function PUT(request: NextRequest) {
     update: { perGram: body.perGram },
   });
   return NextResponse.json({ rate: { perGram: rate.perGram.toString(), updatedAt: rate.updatedAt.toISOString() } });
-}
+});

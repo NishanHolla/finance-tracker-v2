@@ -1,14 +1,8 @@
+import { withWorkspace, workspaceFailure, type WorkspaceContext } from '@/lib/workspaces/server';
 import { InputError } from '@/lib/services/ledger-movements';
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "../../../lib/prisma";
 
-const getDefaultUser = async () => {
-  let user = await prisma.user.findFirst();
-  if (!user) {
-    user = await prisma.user.create({ data: { name: "Default User", email: "default@example.com" } });
-  }
-  return user;
-};
+
 
 const remainingPrincipal = (principal: number, totalMonths: number, paymentsMade: number) => {
   if (totalMonths <= 0) return principal;
@@ -65,7 +59,7 @@ const mapEmi = (emi: any) => {
 
 const includeAccount = { account: { include: { product: { include: { bank: true } } } } };
 
-export async function GET(request: NextRequest) {
+export const GET = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   const { searchParams } = new URL(request.url);
   const accountId = searchParams.get("accountId") ?? searchParams.get("account_id");
   const active = searchParams.get("active");
@@ -81,9 +75,9 @@ export async function GET(request: NextRequest) {
   });
 
   return NextResponse.json({ emis: emis.map(mapEmi) });
-}
+});
 
-export async function POST(request: NextRequest) {
+export const POST = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   try {
     const body = await request.json();
     const { name, accountId, principal, emiAmount, totalMonths, startDate, paymentsMade } = body;
@@ -112,9 +106,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const user = body.userId
-      ? await prisma.user.findUnique({ where: { id: Number(body.userId) } })
-      : await getDefaultUser();
+    const user = { id: workspaceId };
 
     if (!user) {
       return NextResponse.json({ error: "Unable to resolve user" }, { status: 400 });
@@ -143,13 +135,14 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ emi: mapEmi(emi) }, { status: 201 });
   } catch (err: any) {
+    if (err?.code === 'P2025' || err?.status) return workspaceFailure(err);
     if (err instanceof InputError) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error(err);
     return NextResponse.json({ error: "internal" }, { status: 500 });
   }
-}
+});
 
-export async function PUT(request: NextRequest) {
+export const PUT = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
@@ -195,13 +188,14 @@ export async function PUT(request: NextRequest) {
 
     return NextResponse.json({ emi: mapEmi(emi) });
   } catch (err: any) {
+    if (err?.code === 'P2025' || err?.status) return workspaceFailure(err);
     if (err instanceof InputError) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error(err);
     return NextResponse.json({ error: "internal" }, { status: 500 });
   }
-}
+});
 
-export async function DELETE(request: NextRequest) {
+export const DELETE = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
@@ -212,8 +206,9 @@ export async function DELETE(request: NextRequest) {
     await prisma.emi.delete({ where: { id: Number(id) } });
     return NextResponse.json({ success: true, id: Number(id) });
   } catch (err: any) {
+    if (err?.code === 'P2025' || err?.status) return workspaceFailure(err);
     if (err instanceof InputError) return NextResponse.json({ error: err.message }, { status: err.status });
     console.error(err);
     return NextResponse.json({ error: "internal" }, { status: 500 });
   }
-}
+});

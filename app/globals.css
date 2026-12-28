@@ -17,3 +17,28 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Shared surfaces keep the dashboard, forms and parser previews consistent. */
+html.dark {
+  --background: #0b1220;
+  --foreground: #e5edf8;
+  color-scheme: dark;
+}
+html.dark .bg-white { background-color: #152033; }
+html.dark .bg-gray-50 { background-color: #0f192b; }
+html.dark .bg-gray-100, html.dark .bg-gray-200 { background-color: #202e44; }
+html.dark .text-gray-900, html.dark .text-gray-800 { color: #edf2fc; }
+html.dark .text-gray-700, html.dark .text-gray-600 { color: #bdcbe0; }
+html.dark .text-gray-500, html.dark .text-gray-400 { color: #9aadc7; }
+html.dark .border-gray-100, html.dark .border-gray-200, html.dark .border-gray-300 { border-color: #33435c; }
+html.dark .hover\:bg-gray-50:hover, html.dark .hover\:bg-gray-100:hover, html.dark .hover\:bg-gray-200:hover { background-color: #26364f; }
+html.dark .bg-blue-50, html.dark .bg-blue-100 { background-color: #163254; }
+html.dark .bg-amber-50, html.dark .bg-yellow-50 { background-color: #3b2d18; }
+html.dark .bg-green-50, html.dark .bg-emerald-50 { background-color: #163b32; }
+html.dark .bg-red-50 { background-color: #422433; }
+html.dark .text-blue-600, html.dark .text-blue-700, html.dark .text-blue-800 { color: #a8c6ff; }
+html.dark .text-amber-600, html.dark .text-amber-900, html.dark .text-yellow-700, html.dark .text-yellow-800 { color: #f7d88b; }
+html.dark .text-green-600, html.dark .text-green-700, html.dark .text-green-800, html.dark .text-emerald-700 { color: #8de4b5; }
+html.dark .text-red-600, html.dark .text-red-700, html.dark .text-red-800 { color: #ffabb7; }
+html.dark input::placeholder, html.dark textarea::placeholder { color: #91a4c0; }
+html.dark dialog::backdrop { background: rgb(0 0 0 / 65%); }

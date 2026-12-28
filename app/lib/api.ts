@@ -1,3 +1,4 @@
+import { workspaceFetch } from '@/lib/workspaces/client';
 import { 
   FinancialAccount, 
   Transaction, 
@@ -16,7 +17,7 @@ const API_BASE = '/api/v1';
 class ApiClient {
   private async request<T>(endpoint: string, options?: RequestInit): Promise<T> {
     const url = `${API_BASE}${endpoint}`;
-    const response = await fetch(url, {
+    const response = await workspaceFetch(url, {
       headers: {
         'Content-Type': 'application/json',
         ...options?.headers,

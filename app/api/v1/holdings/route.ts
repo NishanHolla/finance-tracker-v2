@@ -1,7 +1,7 @@
+import { withWorkspace, workspaceFailure, type WorkspaceContext } from '@/lib/workspaces/server';
 import { importHoldings } from '@/lib/services/holdings-import';
 import { InputError } from '@/lib/services/ledger-movements';
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "../../../../lib/prisma";
 
 const mapHolding = (h: any) => ({
   id: h.id,
@@ -25,7 +25,7 @@ const mapHolding = (h: any) => ({
     : undefined,
 });
 
-export async function GET(request: NextRequest) {
+export const GET = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   const { searchParams } = new URL(request.url);
   const accountId = searchParams.get("accountId") ?? searchParams.get("account_id");
 
@@ -39,9 +39,9 @@ export async function GET(request: NextRequest) {
   });
 
   return NextResponse.json({ holdings: holdings.map(mapHolding) });
-}
+});
 
-export async function POST(request: NextRequest) {
+export const POST = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   try {
     return NextResponse.json(await importHoldings(prisma, await request.json()));
   } catch (error) {
@@ -50,9 +50,9 @@ export async function POST(request: NextRequest) {
     console.error('Holdings import failed', error);
     return NextResponse.json({ error: 'Import failed. Existing holdings have been preserved.' }, { status: 500 });
   }
-}
+});
 
-export async function DELETE(request: NextRequest) {
+export const DELETE = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
@@ -80,7 +80,8 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ error: "id or accountId required" }, { status: 400 });
   } catch (err: any) {
+    if (err?.code === 'P2025' || err?.status) return workspaceFailure(err);
     console.error(err);
     return NextResponse.json({ error: "internal" }, { status: 500 });
   }
-}
+});

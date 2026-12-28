@@ -1,4 +1,6 @@
 'use client';
+
+import { workspaceFetch } from '@/lib/workspaces/client';
 import { useEffect, useMemo, useState } from 'react';
 import { GridColDef } from '@mui/x-data-grid';
 import { Transaction } from '../types';
@@ -14,7 +16,7 @@ export default function TransactionsTab({ transactions, onRefresh }: { transacti
   const [busy, setBusy] = useState(false);
   async function load() {
     try {
-      const response = await fetch('/api/v1/bank-transfers');
+      const response = await workspaceFetch('/api/v1/bank-transfers');
       if (!response.ok) throw new Error('Could not load transfer matches.');
       setMatches(await response.json());
     } catch (e) { setError(String(e)); }
@@ -23,13 +25,13 @@ export default function TransactionsTab({ transactions, onRefresh }: { transacti
   async function chooseView(value: string) {
     setView(value);
     if (value === 'legacy') {
-      try { const res = await fetch('/api/v1/transactions?source=LEGACY&limit=100'); if (!res.ok) throw new Error('Could not load legacy entries.'); setLegacy((await res.json()).transactions); } catch(e) { setError(String(e)); }
+      try { const res = await workspaceFetch('/api/v1/transactions?source=LEGACY&limit=100'); if (!res.ok) throw new Error('Could not load legacy entries.'); setLegacy((await res.json()).transactions); } catch(e) { setError(String(e)); }
     }
   }
   async function changeMatch(body: any) {
     setBusy(true); setError('');
     try {
-      const res = await fetch('/api/v1/bank-transfers', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+      const res = await workspaceFetch('/api/v1/bank-transfers', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
       const data = await res.json(); if (!res.ok) throw new Error(data.error);
       await load(); onRefresh();
     } catch(e) { setError(e instanceof Error ? e.message : 'Could not update match.'); }

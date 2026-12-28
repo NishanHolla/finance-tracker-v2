@@ -1,0 +1,87 @@
+import { prisma as database } from '../prisma';
+import { InputError } from '../services/ledger-movements';
+import { NextResponse } from 'next/server';
+
+const direct = new Set(['financialAccount', 'emi', 'goal', 'splitwiseEntry', 'auditJob', 'auditEvent', 'auditDocument', 'auditAnswer', 'statementTransaction', 'merchant']);
+const cashChildren = new Set(['transaction', 'holding', 'balanceSnapshot']);
+const readsAndWrites = new Set(['findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'findMany', 'count', 'aggregate', 'groupBy', 'update', 'updateMany', 'updateManyAndReturn', 'delete', 'deleteMany', 'upsert']);
+
+/** Scope every financial query, including queries issued inside a transaction. */
+export function workspaceDatabase(userId: number, client: any = database): typeof database {
+  const ownership = (model: string) => {
+    if (direct.has(model)) return { userId };
+    if (cashChildren.has(model)) return { account: { userId } };
+    if (model === 'auditSalaryMonth') return { job: { userId } };
+    if (model === 'auditTransactionLabel') return { transaction: { account: { userId } } };
+    if (model === 'auditProfile' || model === 'goldRate' || model === 'user') return { id: userId };
+    return null;
+  };
+  const checkedParents = new Map<string, Promise<void>>();
+  async function parent(model: string, id: unknown, where: any) {
+    const key = model + ':' + String(id);
+    if (!checkedParents.has(key)) checkedParents.set(key, (async () => {
+      if (!Number.isSafeInteger(Number(id)) || !await client[model].findFirst({ where: { id: Number(id), ...where }, select: { id: true } })) throw new InputError('The linked record does not belong to this workspace.', 404);
+    })());
+    await checkedParents.get(key);
+  }
+  async function scopedData(model: string, input: any, creating: boolean) {
+    const data = { ...input };
+    if (direct.has(model)) data.userId = userId;
+    if (model === 'auditProfile' || model === 'goldRate') data.id = userId;
+    if ((cashChildren.has(model) || ['emi','goal','statementTransaction'].includes(model)) && data.accountId != null) await parent('financialAccount', data.accountId, { userId });
+    if ((model === 'auditSalaryMonth' && (creating || data.jobId != null)) || (model === 'auditDocument' && data.jobId != null)) await parent('auditJob', data.jobId, { userId });
+    if (model === 'auditTransactionLabel' && (creating || data.transactionId != null)) await parent('transaction', data.transactionId, { account: { userId } });
+    if (data.merchantId != null) await parent('merchant', data.merchantId, { userId });
+    // Nested writes are not used by these endpoints and must not bypass ownership checks.
+    for (const value of Object.values(data)) if (value && typeof value === 'object' && ['connect','connectOrCreate','create','createMany','disconnect','set','delete','deleteMany','update','updateMany','upsert'].some(key => key in value)) throw new InputError('Nested financial writes are not supported.');
+    if (creating && cashChildren.has(model) && data.accountId == null) throw new InputError('An account in this workspace is required.');
+    return data;
+  }
+  return new Proxy(client, {
+    get(target, property) {
+      if (property === '$transaction') return async (callback: any, options: any) => {
+        if (typeof callback !== 'function') throw new InputError('Use a workspace transaction callback.');
+        return target.$transaction((tx: any) => callback(workspaceDatabase(userId, tx)), options);
+      };
+      const delegate = target[property];
+      if (typeof property !== 'string' || !ownership(property)) return typeof delegate === 'function' ? delegate.bind(target) : delegate;
+      return new Proxy(delegate, { get(modelTarget, operation) {
+        const method = modelTarget[operation];
+        if (typeof method !== 'function') return method;
+        return async (input: any = {}) => {
+          const args = { ...input }, scope = ownership(property)!;
+          if (readsAndWrites.has(String(operation))) {
+            args.where = { ...args.where, AND: [args.where?.AND ?? {}, scope] };
+            if (property === 'auditProfile' || property === 'goldRate') args.where.id = userId;
+          }
+          if (['create','createMany','createManyAndReturn','update','updateMany','updateManyAndReturn'].includes(String(operation))) args.data = Array.isArray(args.data) ? await Promise.all(args.data.map((d:any) => scopedData(property,d,true))) : await scopedData(property,args.data,String(operation).startsWith('create'));
+          if (operation === 'upsert') { args.create = await scopedData(property,args.create,true); args.update = await scopedData(property,args.update,false); }
+          return method.call(modelTarget, args);
+        };
+      } });
+    },
+  });
+}
+
+export async function requestWorkspace(request: Request) {
+  const raw = request.headers.get('x-finance-workspace');
+  if (!raw || !/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw) < 1) throw new InputError('Select a workspace before using financial data.', 400);
+  const id = Number(raw);
+  if (!await database.user.findUnique({ where: { id }, select: { id: true } })) throw new InputError('Workspace not found. Choose another workspace.', 404);
+  return { id, prisma: workspaceDatabase(id) };
+}
+export function workspaceFailure(error: any) {
+  if (error instanceof InputError) return NextResponse.json({ error: error.message }, { status: error.status });
+  if (error instanceof SyntaxError) return NextResponse.json({ error: 'Invalid JSON.' }, { status: 400 });
+  if (error?.code === 'P2025') return NextResponse.json({ error: 'Record not found in this workspace.' }, { status: 404 });
+  if (error?.code === 'P2002') return NextResponse.json({ error: 'This record already exists in the workspace.' }, { status: 409 });
+  console.error('Workspace request failed');
+  return NextResponse.json({ error: 'Unable to complete this workspace request.' }, { status: 500 });
+}
+export type WorkspaceContext = { id: number; prisma: typeof database };
+export function withWorkspace(handler: (request: any, context: any, workspace: WorkspaceContext) => Promise<Response>) {
+  return async (request: any, context: any) => {
+    try { return await handler(request, context, await requestWorkspace(request)); }
+    catch (error) { return workspaceFailure(error); }
+  };
+}

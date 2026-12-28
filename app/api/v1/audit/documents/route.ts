@@ -1,12 +1,12 @@
+import { withWorkspace, workspaceFailure, type WorkspaceContext } from '@/lib/workspaces/server';
 import { NextRequest, NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
-import { prisma } from '@/lib/prisma';
 import { auditFileType, auditFilePath, ensureAuditDirectory } from '@/lib/services/audit-files';
 import { auditText } from '@/lib/services/audit-validation';
 import { accountId, InputError } from '@/lib/services/ledger-movements';
 export const runtime = 'nodejs';
-export async function POST(request: NextRequest) {
+export const POST = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   let written: string | null = null;
   try {
     if (Number(request.headers.get('content-length') ?? 0) > 11 * 1024 * 1024) throw new InputError('Documents must be 10 MB or smaller.');
@@ -24,11 +24,11 @@ export async function POST(request: NextRequest) {
     written = auditFilePath(storedName);
     await fs.writeFile(written, bytes, { mode: 0o600, flag: 'wx' });
     const filename = file.name.replace(/[\\/\r\n]/g, '_').slice(0, 180) || 'document' + type.extension;
-    const doc = await prisma.auditDocument.create({ data: { filename, storedName, mimeType: type.mime, size: bytes.length, kind, note: auditText(form.get('note') ?? '', 'document note'), jobId, month: month || null } });
+    const doc = await prisma.auditDocument.create({ data: { userId: workspaceId, filename, storedName, mimeType: type.mime, size: bytes.length, kind, note: auditText(form.get('note') ?? '', 'document note'), jobId, month: month || null } });
     written = null;
     return NextResponse.json({ id: doc.id });
   } catch (error) {
     if (written) await fs.unlink(written).catch(() => {});
     return NextResponse.json({ error: error instanceof InputError ? error.message : 'Document upload failed.' }, { status: error instanceof InputError ? error.status : 500 });
   }
-}
+});

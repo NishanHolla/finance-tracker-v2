@@ -59,8 +59,18 @@ enum TransactionStatus {
 model User {
   id        Int                @id @default(autoincrement())
   name      String?
-  email     String             @unique
+  email     String?            @unique
+  kind      String             @default("PERSONAL")
   createdAt DateTime           @default(now())
+
+  auditProfile AuditProfile?
+  goldRate GoldRate?
+  auditJobs AuditJob[]
+  auditEvents AuditEvent[]
+  auditDocuments AuditDocument[]
+  auditAnswers AuditAnswer[]
+  statementRows StatementTransaction[]
+  merchants Merchant[]
 
   // Relations
   accounts  FinancialAccount[] @relation("UserAccounts")
@@ -158,8 +168,10 @@ model MerchantCategory {
 
 // Merchants (stores, payees). Avoid duplicated merchant names.
 model Merchant {
+  userId     Int
+  user       User @relation(fields: [userId], references: [id])
   id         Int       @id @default(autoincrement())
-  name       String    @unique
+  name       String
   categoryId Int?
   createdAt  DateTime  @default(now())
 
@@ -168,6 +180,7 @@ model Merchant {
 
   @@map("merchants")
   @@schema("public")
+  @@unique([userId, name])
 }
 
 // Transaction records for financial accounts
@@ -337,6 +350,8 @@ model Holding {
 
 // Transactions parsed from statement uploads, housed under the "statements" schema
 model StatementTransaction {
+  userId Int
+  user User @relation(fields: [userId], references: [id])
   id          Int      @id @default(autoincrement())
   txnDate     String?  @map("txn_date")
   description String?
@@ -349,12 +364,14 @@ model StatementTransaction {
 
   @@map("transactions")
   @@schema("statements")
+  @@index([userId])
 }
 
 
 // Manually entered INR-per-gram quote for the personal tracker.
 model GoldRate {
-  id        Int      @id @default(1)
+  user User @relation(fields: [id], references: [id])
+  id        Int      @id
   perGram   Decimal  @db.Decimal(10, 2)
   updatedAt DateTime @updatedAt
 
@@ -364,7 +381,8 @@ model GoldRate {
 
 // Personal audit workspace. Payroll estimates are separate from posted transactions.
 model AuditProfile {
-  id                  Int       @id @default(1)
+  user User @relation(fields: [id], references: [id])
+  id                  Int       @id
   openingDate         DateTime?
   openingCash         Decimal?  @db.Decimal(14, 2)
   openingInvestments  Decimal?  @db.Decimal(14, 2)
@@ -382,6 +400,8 @@ model AuditProfile {
 }
 
 model AuditJob {
+  userId Int
+  user User @relation(fields: [userId], references: [id])
   id              Int      @id @default(autoincrement())
   employer        String
   title           String?
@@ -398,6 +418,7 @@ model AuditJob {
   updatedAt       DateTime @updatedAt
   @@map("audit_jobs")
   @@schema("public")
+  @@index([userId])
 }
 
 model AuditSalaryMonth {
@@ -417,6 +438,8 @@ model AuditSalaryMonth {
 }
 
 model AuditEvent {
+  userId Int
+  user User @relation(fields: [userId], references: [id])
   id        Int      @id @default(autoincrement())
   kind      String
   date      DateTime
@@ -426,9 +449,12 @@ model AuditEvent {
   @@index([date])
   @@map("audit_events")
   @@schema("public")
+  @@index([userId])
 }
 
 model AuditDocument {
+  userId Int
+  user User @relation(fields: [userId], references: [id])
   id        String   @id @default(uuid())
   filename  String
   storedName String
@@ -442,20 +468,26 @@ model AuditDocument {
   createdAt DateTime @default(now())
   @@map("audit_documents")
   @@schema("public")
+  @@index([userId])
 }
 
 model AuditAnswer {
-  key       String   @id
+  userId Int
+  user User @relation(fields: [userId], references: [id])
+  key       String
   context   String
   answer    String
   updatedAt DateTime @updatedAt
+  @@id([userId, key])
   @@map("audit_answers")
   @@schema("public")
+  @@index([userId])
 }
 
 model AuditTransactionLabel {
   transactionId Int @id
   category String
+  spendingCategory String?
   transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
   @@map("audit_transaction_labels")
   @@schema("public")

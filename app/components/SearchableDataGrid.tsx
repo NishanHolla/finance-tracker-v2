@@ -2,18 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import { DataGrid, GridColDef } from '@mui/x-data-grid';
-import { Box, ThemeProvider, createTheme, TextField, InputAdornment } from '@mui/material';
+import { Box, TextField, InputAdornment } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
-
-const lightTheme = createTheme({
-  palette: {
-    mode: 'light',
-    primary: { main: '#2563eb' },
-  },
-  typography: {
-    fontFamily: 'inherit',
-  },
-});
 
 function rowMatchesSearch(row: Record<string, unknown>, query: string): boolean {
   const q = query.trim().toLowerCase();
@@ -52,7 +42,7 @@ export default function SearchableDataGrid({
   );
 
   return (
-    <ThemeProvider theme={lightTheme}>
+    <>
       <Box sx={{ width: '100%' }}>
         <TextField
           value={search}
@@ -84,17 +74,17 @@ export default function SearchableDataGrid({
               noRowsLabel: search.trim() ? 'No matching rows' : emptyMessage,
             }}
             sx={{
-              border: '1px solid #e5e7eb',
+              border: 1, borderColor: 'divider',
               borderRadius: 1,
-              backgroundColor: '#fff',
+              backgroundColor: 'background.paper',
               '& .MuiDataGrid-columnHeaders': {
-                backgroundColor: '#f9fafb',
+                backgroundColor: 'background.default',
                 fontWeight: 600,
               },
             }}
           />
         </Box>
       </Box>
-    </ThemeProvider>
+    </>
   );
 }

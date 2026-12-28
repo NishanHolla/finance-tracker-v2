@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceFetch } from '@/lib/workspaces/client';
+
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { apiClient } from '../lib/api';
@@ -78,7 +80,7 @@ export default function StatementParserPage() {
       formData.append('file', file);
       formData.append('accountId', String(selectedAccountId));
 
-      const response = await fetch(`${API_BASE}/upload`, {
+      const response = await workspaceFetch(`${API_BASE}/upload`, {
         method: 'POST',
         body: formData,
       });
@@ -111,7 +113,7 @@ export default function StatementParserPage() {
     setMessage(null);
 
     try {
-      const response = await fetch(`${API_BASE}/download`, {
+      const response = await workspaceFetch(`${API_BASE}/download`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(rows),
@@ -154,10 +156,10 @@ export default function StatementParserPage() {
       `${selectedAccount.bank} - ${selectedAccount.product_name}`;
 
     try {
-      const response = await fetch(`${API_BASE}/ingest`, {
+      const response = await workspaceFetch(`${API_BASE}/ingest`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rows, accountName, accountId: selectedAccountId }),
+        body: JSON.stringify({ rows, accountName, accountId: selectedAccountId, importNow: true }),
       });
       const data = await response.json();
 
@@ -165,11 +167,8 @@ export default function StatementParserPage() {
         throw new Error(data.error || 'Failed to ingest transactions');
       }
 
-      setMessage(
-        `${data.message} Tagged as "${accountName}". Use Transactions → Import from Statement DB to add them to this ${
-          selectedAccount.account_type === 'CREDIT' ? 'credit card' : 'bank'
-        } account.`
-      );
+      setMessage(data.message + ' Open Insights to explore the imported transactions.');
+      setRows([]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to ingest transactions');
     } finally {
@@ -187,7 +186,7 @@ export default function StatementParserPage() {
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Statement Parser</h1>
             <p className="mt-2 text-gray-600">
-              Upload bank PDF statements, review rows, then ingest into the statement DB linked to an existing account.
+              Choose an account, upload a bank PDF, review the rows and import. Duplicate protection and transfer matching run automatically.
             </p>
           </div>
           <Link
@@ -327,7 +326,7 @@ export default function StatementParserPage() {
               className="rounded-md bg-green-600 px-4 py-2 text-sm text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
               title={!selectedAccount ? 'Select a bank account first' : undefined}
             >
-              Ingest to PostgreSQL
+              Import reviewed transactions
             </button>
           </div>
         </div>

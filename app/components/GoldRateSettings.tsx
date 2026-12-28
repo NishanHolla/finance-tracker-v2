@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceFetch } from '@/lib/workspaces/client';
+
 import { useEffect, useRef, useState } from 'react';
 
 type Quote = { perGram: string; updatedAt: string };
@@ -21,7 +23,7 @@ export default function GoldRateSettings({ onSaved }: { onSaved: () => void }) {
     dialog.current?.showModal();
     setLoading(true);
     try {
-      const response = await fetch('/api/v1/gold-rate', { cache: 'no-store' });
+      const response = await workspaceFetch('/api/v1/gold-rate', { cache: 'no-store' });
       if (!response.ok) throw new Error('Could not load the saved gold rate.');
       const data = await response.json();
       setQuote(data.rate);
@@ -35,7 +37,7 @@ export default function GoldRateSettings({ onSaved }: { onSaved: () => void }) {
     setSaving(true);
     setError('');
     try {
-      const response = await fetch('/api/v1/gold-rate', {
+      const response = await workspaceFetch('/api/v1/gold-rate', {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ perGram: rate.trim() }),
       });

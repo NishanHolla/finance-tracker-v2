@@ -1,12 +1,12 @@
+import { withWorkspace, workspaceFailure, type WorkspaceContext } from '@/lib/workspaces/server';
 import { importStatement } from '@/lib/services/statement-import';
 import { InputError } from '@/lib/services/ledger-movements';
 import { NextRequest, NextResponse } from 'next/server';
-import { prisma } from '../../../lib/prisma';
 import { calculateTxnId } from '@/lib/utils/transaction-id';
 
 export const runtime = 'nodejs';
 
-export async function GET(request: NextRequest) {
+export const GET = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   try {
     const { searchParams } = new URL(request.url);
     const accountNameFilter = searchParams.get('account_name');
@@ -86,15 +86,16 @@ export async function GET(request: NextRequest) {
       duplicate_count: duplicateCount,
     });
   } catch (error: any) {
+    if (error?.code === 'P2025' || error?.status) return workspaceFailure(error);
     console.error('Error fetching statement transactions:', error);
     return NextResponse.json(
       { error: error?.message || 'Failed to fetch statement transactions' },
       { status: 500 }
     );
   }
-}
+});
 
-export async function POST(request: NextRequest) {
+export const POST = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   try {
     return NextResponse.json(await importStatement(prisma, await request.json()), { status: 201 });
   } catch (error) {
@@ -103,4 +104,4 @@ export async function POST(request: NextRequest) {
     console.error('Statement import failed', error);
     return NextResponse.json({ error: 'Import failed. No partial batch was saved.' }, { status: 500 });
   }
-}
+});

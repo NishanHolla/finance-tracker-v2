@@ -1,6 +1,8 @@
+import { withWorkspace, workspaceFailure, type WorkspaceContext } from '@/lib/workspaces/server';
+import { InputError } from "@/lib/services/ledger-movements";
 import { accountBalanceMap, calculateAccountBalance } from "@/lib/services/account-balances";
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "../../../lib/prisma";
+import { prisma as catalogDatabase } from "../../../lib/prisma";
 
 const mapAccountType = (productType: string) => {
   if (productType === "CREDIT_CARD") return "CREDIT";
@@ -66,17 +68,11 @@ const mapAccount = (account: any, computed: ReturnType<typeof calculateAccountBa
   };
 };
 
-const getDefaultUser = async () => {
-  let user = await prisma.user.findFirst();
-  if (!user) {
-    user = await prisma.user.create({ data: { name: "Default User", email: "default@example.com" } });
-  }
-  return user;
-};
+
 
 const findOrCreateBank = async (name: string) => {
   const normalized = name.trim();
-  return prisma.bank.upsert({
+  return catalogDatabase.bank.upsert({
     where: { name: normalized },
     update: {},
     create: { name: normalized, shortName: normalized },
@@ -120,21 +116,23 @@ const resolveProductType = (
 };
 
 const findOrCreateProduct = async ({ bankId, name, type, network }: { bankId: number; name: string; type: ProductType; network?: CardNetwork | null; }) => {
-  return prisma.accountProduct.upsert({
+  const product = await catalogDatabase.accountProduct.upsert({
     where: { bankId_name: { bankId, name } },
-    update: { type, network: network ?? null },
+    update: {},
     create: { bankId, name, type, network: network ?? null },
   });
+  if (product.type !== type || (network && product.network !== network)) throw new InputError("This product has a different type or network. Use a separate product name to keep existing accounts unchanged.");
+  return product;
 };
 
-export async function GET(request: NextRequest) {
+export const GET = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   const { searchParams } = new URL(request.url);
   const userId = searchParams.get("userId");
   const active = searchParams.get("active");
   const type = searchParams.get("type");
 
   const where: any = {};
-  if (userId) where.userId = parseInt(userId, 10);
+
   if (active !== null) where.isActive = active === "true";
   if (type) {
     where.product = {
@@ -169,9 +167,9 @@ export async function GET(request: NextRequest) {
   const goldRate = await prisma.goldRate.findUnique({ where: { id: 1 } });
   const computed = await accountBalanceMap(prisma, accounts, goldRate?.perGram ?? null);
   return NextResponse.json({ accounts: accounts.map(account => mapAccount(account, computed.get(account.id)!)) });
-}
+});
 
-export async function POST(request: NextRequest) {
+export const POST = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   try {
     const body = await request.json();
     const instrument = body.instrument;
@@ -181,9 +179,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "instrument and account payload required" }, { status: 400 });
     }
 
-    const user = body.userId
-      ? await prisma.user.findUnique({ where: { id: Number(body.userId) } })
-      : await getDefaultUser();
+    const user = { id: workspaceId };
 
     if (!user) {
       return NextResponse.json({ error: "Unable to resolve user" }, { status: 400 });
@@ -224,12 +220,13 @@ export async function POST(request: NextRequest) {
     const values = await accountBalanceMap(prisma, [saved], rate?.perGram ?? null);
     return NextResponse.json({ account: mapAccount(saved, values.get(saved.id)!) }, { status: 201 });
   } catch (err: any) {
+    if (err?.code === 'P2025' || err?.status) return workspaceFailure(err);
     console.error(err);
     return NextResponse.json({ error: "internal" }, { status: 500 });
   }
-}
+});
 
-export async function PUT(request: NextRequest) {
+export const PUT = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   try {
     const { searchParams } = new URL(request.url);
     const accountId = searchParams.get("id");
@@ -328,12 +325,13 @@ export async function PUT(request: NextRequest) {
     const values = await accountBalanceMap(prisma, [account], rate?.perGram ?? null);
     return NextResponse.json({ account: mapAccount(account, values.get(account.id)!) });
   } catch (err: any) {
+    if (err?.code === 'P2025' || err?.status) return workspaceFailure(err);
     console.error(err);
     return NextResponse.json({ error: "internal" }, { status: 500 });
   }
-}
+});
 
-export async function DELETE(request: NextRequest) {
+export const DELETE = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   try {
     const { searchParams } = new URL(request.url);
     const accountId = searchParams.get("id");
@@ -344,7 +342,8 @@ export async function DELETE(request: NextRequest) {
     await prisma.financialAccount.delete({ where: { id: Number(accountId) } });
     return NextResponse.json({ success: true, accountId: Number(accountId) });
   } catch (err: any) {
+    if (err?.code === 'P2025' || err?.status) return workspaceFailure(err);
     console.error(err);
     return NextResponse.json({ error: "internal" }, { status: 500 });
   }
-}
+});

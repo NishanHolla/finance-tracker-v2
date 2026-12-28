@@ -1,15 +1,7 @@
+import { withWorkspace, workspaceFailure, type WorkspaceContext } from '@/lib/workspaces/server';
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "../../../lib/prisma";
 
-const getDefaultUser = async () => {
-  let user = await prisma.user.findFirst();
-  if (!user) {
-    user = await prisma.user.create({
-      data: { name: "Default User", email: "default@example.com" },
-    });
-  }
-  return user;
-};
+
 
 const mapEntry = (e: any) => ({
   id: e.id,
@@ -23,7 +15,7 @@ const mapEntry = (e: any) => ({
   updatedAt: e.updatedAt.toISOString(),
 });
 
-export async function GET(request: NextRequest) {
+export const GET = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   const { searchParams } = new URL(request.url);
   const direction = searchParams.get("direction");
 
@@ -52,9 +44,9 @@ export async function GET(request: NextRequest) {
       net: theyOwe - iOwe,
     },
   });
-}
+});
 
-export async function POST(request: NextRequest) {
+export const POST = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   try {
     const body = await request.json();
     const { personName, direction, amount, notes, entryDate } = body;
@@ -78,7 +70,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "amount must be positive" }, { status: 400 });
     }
 
-    const user = await getDefaultUser();
+    const user = { id: workspaceId };
 
     const entry = await prisma.splitwiseEntry.create({
       data: {
@@ -93,12 +85,13 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ entry: mapEntry(entry) }, { status: 201 });
   } catch (err: any) {
+    if (err?.code === 'P2025' || err?.status) return workspaceFailure(err);
     console.error(err);
     return NextResponse.json({ error: err.message || "internal" }, { status: 500 });
   }
-}
+});
 
-export async function PUT(request: NextRequest) {
+export const PUT = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
@@ -132,12 +125,13 @@ export async function PUT(request: NextRequest) {
 
     return NextResponse.json({ entry: mapEntry(entry) });
   } catch (err: any) {
+    if (err?.code === 'P2025' || err?.status) return workspaceFailure(err);
     console.error(err);
     return NextResponse.json({ error: err.message || "internal" }, { status: 500 });
   }
-}
+});
 
-export async function DELETE(request: NextRequest) {
+export const DELETE = withWorkspace(async (request: NextRequest, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   try {
     const { searchParams } = new URL(request.url);
     const id = searchParams.get("id");
@@ -148,7 +142,8 @@ export async function DELETE(request: NextRequest) {
     await prisma.splitwiseEntry.delete({ where: { id: Number(id) } });
     return NextResponse.json({ success: true, id: Number(id) });
   } catch (err: any) {
+    if (err?.code === 'P2025' || err?.status) return workspaceFailure(err);
     console.error(err);
     return NextResponse.json({ error: err.message || "internal" }, { status: 500 });
   }
-}
+});

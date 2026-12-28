@@ -1,11 +1,11 @@
+import { withWorkspace, workspaceFailure, type WorkspaceContext } from '@/lib/workspaces/server';
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
 import { assertBankStatement } from '@/lib/services/bank-transfers';
 import { extractPdfLines } from '@/lib/parsers/pdf-text';
 import { parseStatementLines } from '@/lib/parsers/statement';
 import { accountId, InputError } from '@/lib/services/ledger-movements';
 export const runtime = 'nodejs';
-export async function POST(request: Request) {
+export const POST = withWorkspace(async (request: Request, _routeContext: any, { id: workspaceId, prisma }: WorkspaceContext) => {
   try {
     if (Number(request.headers.get('content-length') ?? 0) > 11 * 1024 * 1024) throw new InputError('Upload a PDF up to 10 MB.');
     const form = await request.formData();
@@ -22,4 +22,4 @@ export async function POST(request: Request) {
     if (!(error instanceof InputError)) console.error('PDF parser runtime failure:', error instanceof Error ? error.message : 'Unknown runtime error');
     return NextResponse.json({ error: error instanceof InputError ? error.message : 'Could not parse this PDF. Please review its format.' }, { status: error instanceof InputError ? error.status : 500 });
   }
-}
+});

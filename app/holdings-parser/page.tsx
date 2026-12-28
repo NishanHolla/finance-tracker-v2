@@ -1,5 +1,7 @@
 'use client';
 
+import { workspaceFetch } from '@/lib/workspaces/client';
+
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { apiClient } from '../lib/api';
@@ -57,7 +59,7 @@ export default function HoldingsParserPage() {
     try {
       const formData = new FormData();
       formData.append('file', file);
-      const response = await fetch('/api/holdings-parser/upload', {
+      const response = await workspaceFetch('/api/holdings-parser/upload', {
         method: 'POST',
         body: formData,
       });

@@ -1,3 +1,4 @@
+import {enabledChannelRules} from '@/lib/channels/service';
 import { applyResolvedTags } from '@/lib/tags/resolve';
 import { enabledRules } from '@/lib/tags/service';
 import { NextResponse } from 'next/server';
@@ -20,5 +21,5 @@ export const GET=withWorkspace(async(request,_context,{prisma})=>{
  const firstRecorded=transactions[0]?.timestamp?new Date(transactions[0].timestamp).toISOString().slice(0,10):null;
  if(from>to||to>today||(Date.parse(to)-Date.parse(from)>3660*86400000&&from!==firstRecorded))throw new InputError('Choose dates ending today or earlier. Custom ranges can span up to ten years; All time includes the full recorded history.');
  const examples=await prisma.auditDocument.findMany({where:{filename:{startsWith:'DEMO practice'}},select:{id:true,filename:true,kind:true}});
- return NextResponse.json({...buildInsights(selected,applyResolvedTags(transactions,await enabledRules(prisma)),from,to),accounts:accounts.map(a=>({id:a.id,name:(a.nickname||a.product.name)+(/\d{4}$/.test(a.maskedNumber||'')?' · '+String(a.maskedNumber).slice(-4):'')})),examples},{headers:{'Cache-Control':'no-store'}});
+ return NextResponse.json({...buildInsights(selected,applyResolvedTags(transactions,await enabledRules(prisma),await enabledChannelRules(prisma)),from,to),accounts:accounts.map(a=>({id:a.id,name:(a.nickname||a.product.name)+(/\d{4}$/.test(a.maskedNumber||'')?' · '+String(a.maskedNumber).slice(-4):'')})),examples},{headers:{'Cache-Control':'no-store'}});
 });

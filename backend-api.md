@@ -54,3 +54,12 @@ All endpoints require `x-finance-workspace`. Financial amounts and bank narratio
 - Reviewed bank ingestion can carry `sourceStatementId`. The server verifies the retained original belongs to the workspace and bank account before linking source rows.
 
 All operations require `x-finance-workspace`. Storage keys stay server-side. Private-bucket objects are not exposed through permanent public URLs. See `docs/statement-storage.md`.
+
+### Payment-channel narration rules
+
+- `GET /api/v1/channel-rules`: workspace-owned rules, including disabled rules.
+- `POST /api/v1/channel-rules/preview`: preview `{channel, phrase, direction, transactionId?, id?, enabled?}` against posted bank entries. Returns affected matches, individual exceptions, protected entries, precedence conflicts and sample rows. Matching ignores case and repeated whitespace.
+- `POST /api/v1/channel-rules`: `{action:"save", ...ruleFields}` creates/updates a rule; `toggle` takes `{id, enabled}`, and `delete` takes `{id}`. All mutations are workspace-scoped. Save with `transactionId` clears only that entry's individual channel exception and requires the rule to win for that entry.
+- `PATCH /api/v1/transactions/:id/channel`: `{channel:null}` restores saved-rule/automatic resolution; a fixed channel creates an individual override. Optional `scope:"NARRATION"` with phrase/direction saves a matching-narration rule instead.
+
+Rule precedence: individual override → enabled narration rules (longest phrase, direction specificity, newest update, ID tie-break) → built-in detection. Ordinary incoming credits and matched own-account transfers are excluded from narration-rule matching. Rules are evaluated for historical views and future imports without rewriting bank amounts or financial categories.

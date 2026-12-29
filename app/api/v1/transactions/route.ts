@@ -1,3 +1,4 @@
+import {enabledChannelRules} from '@/lib/channels/service';
 import { applyResolvedTags } from '@/lib/tags/resolve';
 import { enabledRules } from '@/lib/tags/service';
 import { withWorkspace, workspaceFailure, type WorkspaceContext } from '@/lib/workspaces/server';
@@ -71,7 +72,7 @@ export const GET = withWorkspace(async (request: NextRequest, _routeContext: any
   });
 
   return NextResponse.json({
-    transactions: applyResolvedTags(transactions,await enabledRules(prisma)).map(mapTransaction),
+    transactions: applyResolvedTags(transactions,await enabledRules(prisma),await enabledChannelRules(prisma)).map(mapTransaction),
     pagination: { total, limit, offset },
   });
 });

@@ -2,7 +2,7 @@ import { prisma as database } from '../prisma';
 import { InputError } from '../services/ledger-movements';
 import { NextResponse } from 'next/server';
 
-const direct = new Set(['paymentInstrument', 'financialAccount', 'emi', 'goal', 'splitwiseEntry', 'auditJob', 'auditEvent', 'auditDocument', 'auditAnswer', 'statementTransaction', 'merchant', 'tag', 'narrationTagRule', 'uploadedStatement']);
+const direct = new Set(['paymentInstrument', 'financialAccount', 'emi', 'goal', 'splitwiseEntry', 'auditJob', 'auditEvent', 'auditDocument', 'auditAnswer', 'statementTransaction', 'merchant', 'tag', 'narrationTagRule', 'narrationChannelRule', 'uploadedStatement']);
 const cashChildren = new Set(['transaction', 'holding', 'balanceSnapshot']);
 const readsAndWrites = new Set(['findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'findMany', 'count', 'aggregate', 'groupBy', 'update', 'updateMany', 'updateManyAndReturn', 'delete', 'deleteMany', 'upsert']);
 

@@ -1,3 +1,4 @@
+import {enabledChannelRules} from '../channels/service';
 import { applyResolvedTags } from '../tags/resolve';
 import { enabledRules } from '../tags/service';
 import { prisma } from '../prisma';
@@ -17,7 +18,7 @@ export async function auditData(asOf = todayInIndia(), db = prisma) {
     db.auditDocument.findMany({ select: { id: true, filename: true, size: true, kind: true, note: true, jobId: true, month: true, createdAt: true }, orderBy: { createdAt: 'desc' } }),
   ]);
   if (profile?.openingDate && profile.openingDate.toISOString().slice(0, 10) > asOf) throw new InputError('The cutoff must be on or after the opening date.');
-  const resolved=applyResolvedTags(transactions,await enabledRules(db));
+  const resolved=applyResolvedTags(transactions,await enabledRules(db),await enabledChannelRules(db));
   const report = buildAuditReport({ profile, jobs, events, transactions:resolved, accounts, goldRate: goldRate?.perGram ?? null, stagingCount, answers, asOf });
   return { profile, jobs, events, documents, ...report };
 }

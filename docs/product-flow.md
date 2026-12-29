@@ -105,3 +105,11 @@ Select a channel to explore its entries. Payment channel controls in Explore, Tr
 ## Demo channel correction practice
 
 The seed includes recurring UPI/VPA payments, NEFT/IMPS spending, ATM withdrawals, POS purchases and refund/reversal credits. Search CHANNEL PRACTICE to find them. The recent three-month REVIEW A–F examples intentionally retain ambiguous or misleading narration detection, with expected corrections documented in [the demo channel guide](demo-spending-channels.md). Existing channel overrides are preserved when seeding again; the examples never rewrite detection rules to force their expected answer. Refresh Insights after seeding to replace browser-cached totals.
+
+## Saved payment-channel rules
+
+A channel correction now offers transaction-only or matching-narration scope. Matching is literal contains, normalized with NFKC, lowercasing and collapsed whitespace. A preview shows historical matches, individual exceptions, protected entries and matches won by more specific rules before confirmation. A saved rule applies on subsequent reads to historical records and future imports in the same workspace; amounts, financial tags and instrument links are not rewritten.
+
+Individual channel overrides (including explicit UNMARKED) win. Enabled narration rules follow, ordered by longest phrase, direction specificity, newest update and deterministic ID tie-break; built-in classification/instrument/narration detection is the fallback. Rules apply to outgoing bank payments and classified spending refunds, never ordinary income credits or matched own-account transfers. Saving a rule from a transaction clears that transaction's individual override so it follows the rule; other overrides are preserved. Use rules / auto clears an individual exception while retaining eligible saved rules.
+
+Manage saved rules in Tags & rules → Channel rules: preview/edit, disable/enable or delete. Disabling/deleting recalculates matching views through remaining rules and automatic detection, without clearing individual corrections. Channel rules are separate from category narration rules and scoped to the workspace through the backend. Mutation requests invalidate cached chart responses; the response schema version also changes for this feature.

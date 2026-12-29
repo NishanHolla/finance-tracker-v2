@@ -34,7 +34,7 @@ export default function InsightsTab(){
   const workspace=window.sessionStorage.getItem(WORKSPACE_STORAGE)||'';
   const key=insightsCacheKey(workspace,p.toString());
   try{
-   if(!force){const cached=await readInsightsCache(key);if(request!==requestNumber.current)return;if(cached?.data?.schemaVersion===7){setData(cached.data);setSavedAt(cached.savedAt);setCacheNote('Loaded from browser cache');return;}setData(null);setSavedAt(null);}
+   if(!force){const cached=await readInsightsCache(key);if(request!==requestNumber.current)return;if(cached?.data?.schemaVersion===8){setData(cached.data);setSavedAt(cached.savedAt);setCacheNote('Loaded from browser cache');return;}setData(null);setSavedAt(null);}
    const r=await workspaceFetch('/api/v1/insights?'+p);const d=await r.json();if(!r.ok)throw new Error(d.error);
    if(request!==requestNumber.current)return;
    const timestamp=Date.now();setData(d);setSavedAt(timestamp);

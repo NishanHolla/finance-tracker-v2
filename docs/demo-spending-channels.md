@@ -28,6 +28,6 @@ The following fictional scenarios occur in the most recent three demo months (fu
 | REVIEW E | Unmarked | Cash | A market receipt has no channel evidence. |
 | REVIEW F | Unmarked | UPI | A merchant settlement has no channel evidence. |
 
-These examples start with **no manual channel override**, so you can correct them yourself. Re-running the seed inserts missing rows without clearing existing channel corrections. Explicitly choosing **Unmarked** tests a manual exception; choosing **Auto** removes that exception. No default narration rule is created from a channel correction.
+These examples start with **no manual channel override**, so you can correct them yourself. Re-running the seed inserts missing rows without clearing existing channel corrections. Explicitly choosing **Unmarked** tests a manual exception; choosing **Auto** removes that exception. Transaction-only corrections do not create a rule. Choose matching-narration scope and preview the phrase to apply a correction to matching historical entries and future imports. Saved channel rules are also preserved when seeding again.
 
 Seeding preserves other workspaces. Since the seed runs outside the browser, use **Refresh** in Insights to replace cached totals after seeding.

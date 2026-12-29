@@ -22,3 +22,31 @@ describe('Spending channel resolution',()=>{
   expect(report.distributions.spendingByChannel.find(c=>c.id==='CREDIT_CARD_BILL')?.value).toBe(100);
  });
 });
+
+const rule=(id:number,phrase:string,channel:string,direction='BOTH',extra:any={})=>({id,phrase,normalizedPhrase:phrase.toLowerCase().replace(/\s+/g,' ').trim(),channel,direction,enabled:true,updatedAt:new Date('2026-01-01'),...extra});
+describe('Saved channel narration rules',()=>{
+ it('matches case-insensitive phrases and repeated spaces for historical and future rows',()=>{
+  const rules=[rule(1,'Paper Lantern','CASH')];
+  for(const notes of ['UPI / PAPER   LANTERN / 2025','NEFT paper lantern / 2027'])expect(resolveSpendingChannel({...base,notes},rules).channel).toBe('CASH');
+ });
+ it('keeps individual corrections ahead of rules, including explicit unmarked',()=>{
+  const rules=[rule(1,'merchant','CASH')];
+  expect(resolveSpendingChannel({...base,paymentChannelOverride:'UNMARKED'},rules).channel).toBe('UNMARKED');
+  expect(resolveSpendingChannel({...base,paymentChannelOverride:null},rules).channelSource).toBe('RULE');
+ });
+ it('uses longest phrase, then direction-specific and newest rules',()=>{
+  expect(resolveSpendingChannel(base,[rule(1,'merchant','CASH'),rule(2,'upi merchant','BANK_TRANSFER')]).channel).toBe('BANK_TRANSFER');
+  expect(resolveSpendingChannel(base,[rule(1,'merchant','CASH'),rule(2,'merchant','BANK_TRANSFER','DEBIT')]).channel).toBe('BANK_TRANSFER');
+  expect(resolveSpendingChannel(base,[rule(1,'merchant','CASH'),rule(2,'merchant','BANK_TRANSFER','BOTH',{updatedAt:new Date('2026-02-01')})]).channel).toBe('BANK_TRANSFER');
+ });
+ it('preserves own-account transfers and income credits from rule application',()=>{
+  const rules=[rule(1,'merchant','CASH')];
+  expect(resolveSpendingChannel({...base,transferGroup:'own'},rules).channelSource).not.toBe('RULE');
+  expect(resolveSpendingChannel({...base,direction:'CREDIT',effectiveTag:{category:'INCOME'}},rules).channelSource).not.toBe('RULE');
+  expect(resolveSpendingChannel({...base,direction:'CREDIT',effectiveTag:{category:'REFUND'}},rules).channelSource).toBe('RULE');
+ });
+ it('falls back to narration detection when a rule is disabled or direction mismatches',()=>{
+  expect(resolveSpendingChannel(base,[rule(1,'merchant','CASH','BOTH',{enabled:false})]).channel).toBe('UPI');
+  expect(resolveSpendingChannel(base,[rule(1,'merchant','CASH','CREDIT')]).channel).toBe('UPI');
+ });
+});

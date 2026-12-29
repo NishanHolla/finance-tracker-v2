@@ -15,8 +15,10 @@ import GoalsTab from './components/GoalsTab';
 import GoldRateSettings from './components/GoldRateSettings';
 import AuditTab from './components/AuditTab';
 import InsightsTab from './components/InsightsTab';
+import TagsTab from './components/TagsTab';
 
 type TabId =
+  | 'tags'
   | 'insights'
   | 'instruments'
   | 'holdings'
@@ -29,6 +31,7 @@ type TabId =
   | 'audit';
 
 const VALID_TABS: TabId[] = [
+  'tags',
   'insights',
   'instruments',
   'holdings',
@@ -121,6 +124,7 @@ function DashboardInner() {
         case 'goals':
         case 'audit':
         case 'insights':
+        case 'tags':
           break;
       }
     } catch (error) {
@@ -131,11 +135,11 @@ function DashboardInner() {
   };
 
   const walletCount = accounts.filter((a) => a.account_type === 'WALLET').length;
-  const selfLoading = activeTab === 'insights' || activeTab === 'emis' || activeTab === 'goals' || activeTab === 'audit';
+  const selfLoading = activeTab === 'tags' || activeTab === 'insights' || activeTab === 'emis' || activeTab === 'goals' || activeTab === 'audit';
 
   const navItems: { id: TabId; label: string; count?: number }[] = [
     {id:'insights',label:'Insights'}, {id:'instruments',label:'Accounts'},
-    {id:'transactions',label:'Transactions'}, {id:'balances',label:'Balances'},
+    {id:'transactions',label:'Transactions'}, {id:'tags',label:'Tags & rules'}, {id:'balances',label:'Balances'},
     {id:'holdings',label:'Holdings'}, {id:'audit',label:'Audit tracker'},
     {id:'emis',label:'EMIs'}, {id:'goals',label:'Goals'}, {id:'splitwise',label:'Money owed'},
   ];
@@ -200,6 +204,7 @@ function DashboardInner() {
             ) : (
               <>
                 {activeTab === 'insights' && <InsightsTab />}
+                {activeTab === 'tags' && <TagsTab />}
                 {activeTab === 'instruments' && (
                   <InstrumentsTab accounts={accounts} onRefresh={fetchData} />
                 )}

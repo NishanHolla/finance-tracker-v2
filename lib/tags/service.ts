@@ -1,0 +1,110 @@
+import {accountId,InputError} from '../services/ledger-movements';
+import {DEFAULT_TAGS,TAG_KINDS,normalizeNarration,tagAcceptsDirection} from './constants';
+import {applyResolvedTags,orderedRules,resolveTag,protectedCategory} from './resolve';
+export async function ensureDefaultTags(db:any,userId:number) {
+ await db.$transaction(async(tx:any)=>{
+  await tx.$queryRaw`SELECT id FROM public.users WHERE id = ${userId} FOR UPDATE`;
+  const workspace=await tx.user.findUnique({where:{id:userId}});
+  if(workspace.tagsInitialized)return;
+  await tx.tag.createMany({data:DEFAULT_TAGS.map(tag=>({...tag,userId})),skipDuplicates:true});
+  await tx.user.update({where:{id:userId},data:{tagsInitialized:true}});
+ });
+}
+export async function tagsCatalog(db:any,userId:number) {
+ await ensureDefaultTags(db,userId);
+ const [tags,rules]=await Promise.all([db.tag.findMany({orderBy:{name:'asc'}}),db.narrationTagRule.findMany({include:{tag:true},orderBy:{updatedAt:'desc'}})]);
+ return {tags,rules};
+}
+export async function enabledRules(db:any) {return db.narrationTagRule.findMany({where:{enabled:true},include:{tag:true}});}
+function tagValues(body:any) {
+ const name=typeof body.name==='string'?body.name.trim():'';
+ if(!name||name.length>60)throw new InputError('Enter a tag name between 1 and 60 characters.');
+ if(normalizeNarration(name)==='unmarked spending')throw new InputError('Unmarked spending is the automatic bucket. Choose a different tag name.');
+ if(!Object.hasOwn(TAG_KINDS,body.kind))throw new InputError('Choose how this tag affects your finances.');
+ const color=body.color||'#6366f1';if(!/^#[0-9a-f]{6}$/i.test(color))throw new InputError('Choose a valid tag colour.');
+ return {name,kind:body.kind,color};
+}
+function ruleValues(body:any) {
+ const phrase=typeof body.phrase==='string'?body.phrase.trim():'';
+ const normalizedPhrase=normalizeNarration(phrase);
+ if(normalizedPhrase.length<3||normalizedPhrase.length>300)throw new InputError('Use a narration phrase of 3–300 characters.');
+ const direction=body.direction||'BOTH';if(!['BOTH','DEBIT','CREDIT'].includes(direction))throw new InputError('Choose debit, credit or both.');
+ return {phrase,normalizedPhrase,direction,enabled:body.enabled!==false};
+}
+async function ownedTag(db:any,id:any) {const tag=await db.tag.findUnique({where:{id:accountId(id)}});if(!tag)throw new InputError('Tag not found in this workspace.',404);return tag;}
+async function ownedTransaction(db:any,id:any) {
+ const row=await db.transaction.findUnique({where:{id:accountId(id)},include:{tagSelection:{include:{tag:true}},auditLabel:true,account:{include:{product:true}}}});
+ if(!row||row.source!=='BANK_STATEMENT'||row.status!=='POSTED')throw new InputError('Choose a posted bank-statement transaction in this workspace.',404);
+ return row;
+}
+function checkDirection(tag:any,direction:string) {if(direction!=='BOTH'&&!tagAcceptsDirection(tag.kind,direction))throw new InputError('This tag does not apply to that payment direction.');}
+export async function previewRule(db:any,body:any) {
+ if(!body||typeof body!=='object'||Array.isArray(body))throw new InputError('Provide a narration rule.');
+ const values=ruleValues(body);
+ const tag=body.tagId?await ownedTag(db,body.tagId):{id:-1,name:body.tagName||'Preview tag',kind:body.kind||'SPENDING',color:'#6366f1'};
+ if(!Object.hasOwn(TAG_KINDS,tag.kind))throw new InputError('Invalid tag type.');
+ checkDirection(tag,values.direction);
+ const rows=await db.transaction.findMany({where:{source:'BANK_STATEMENT',status:'POSTED'},include:{tagSelection:{include:{tag:true}},auditLabel:true,account:{include:{product:true}}},orderBy:{timestamp:'desc'}});
+ const existing=await enabledRules(db);
+ const candidate={...values,id:Number.MAX_SAFE_INTEGER,tagId:tag.id,tag,updatedAt:new Date()};
+ const filtered=existing.filter((r:any)=>r.id!==Number(body.ruleId)&&!(r.normalizedPhrase===values.normalizedPhrase&&r.direction===values.direction));
+ const rules=orderedRules([...filtered,candidate]);
+ let matches=0,affected=0,overrides=0,protectedCount=0;const examples:any[]=[];
+ for(const row of rows) {
+  if((values.direction!=='BOTH'&&row.direction!==values.direction)||!tagAcceptsDirection(tag.kind,row.direction)||!normalizeNarration(row.notes||'').includes(values.normalizedPhrase))continue;
+  matches++;
+  const current=body.transactionId&&row.id===Number(body.transactionId)?{...row,tagSelection:null}:row;
+  if(protectedCategory(row))protectedCount++;
+  else if(current.tagSelection)overrides++;
+  else if(resolveTag(current,rules).tagRuleId===candidate.id)affected++;
+  if(examples.length<6)examples.push({id:row.id,date:row.timestamp.toISOString().slice(0,10),description:row.notes,amount:Number(row.amount),direction:row.direction,account:row.account.nickname||row.account.product.name,protected:Boolean(protectedCategory(row)),individualOverride:Boolean(current.tagSelection)});
+ }
+ return {matches,affected,overrides,protected:protectedCount,otherRules:matches-affected-overrides-protectedCount,examples};
+}
+export async function changeTags(db:any,userId:number,body:any) {
+ if(!body||typeof body!=='object'||Array.isArray(body))throw new InputError('Provide a tag action.');
+ return db.$transaction(async(tx:any)=>{
+  // Serialize catalogue and rule edits within this workspace.
+  await tx.$queryRaw`SELECT id FROM public.users WHERE id = ${userId} FOR UPDATE`;
+  if(body.action==='createTag')return {tag:await tx.tag.create({data:{userId,...tagValues(body)}})};
+  if(body.action==='updateTag') {
+   await ownedTag(tx,body.id);const values=tagValues(body);
+   const incompatible=values.kind==='INCOME'?'DEBIT':['TAX','CARD_PAYMENT','LOAN_PRINCIPAL'].includes(values.kind)?'CREDIT':null;
+   if(incompatible&&await tx.transactionTagSelection.count({where:{tagId:Number(body.id),transaction:{direction:incompatible}}}))throw new InputError('This meaning conflicts with existing individual tags. Create a separate tag or change those entries first.');
+   return {tag:await tx.tag.update({where:{id:Number(body.id)},data:values})};
+  }
+  if(body.action==='deleteTag') {await ownedTag(tx,body.id);if(await tx.transactionTag.count({where:{tagId:Number(body.id)}}))throw new InputError('This tag has older linked labels. Rename it instead of deleting it.');await tx.tag.delete({where:{id:Number(body.id)}});return {success:true};}
+  if(body.action==='deleteRule') {await tx.narrationTagRule.delete({where:{id:accountId(body.id)}});return {success:true};}
+  if(body.action==='toggleRule') {if(typeof body.enabled!=='boolean')throw new InputError('Choose enabled or disabled.');await tx.narrationTagRule.update({where:{id:accountId(body.id)},data:{enabled:body.enabled}});return {success:true};}
+  if(['assign','clear','inherit'].includes(body.action)) {
+   const row=await ownedTransaction(tx,body.transactionId);
+   if(body.action==='inherit'){await tx.transactionTagSelection.deleteMany({where:{transactionId:row.id}});return {success:true};}
+   if(body.action==='clear'){await tx.transactionTagSelection.upsert({where:{transactionId:row.id},create:{transactionId:row.id,tagId:null},update:{tagId:null}});return {success:true};}
+  }
+  if(!['assign','saveRule'].includes(body.action))throw new InputError('Unknown tag action.');
+  const tag=body.newTag?await tx.tag.create({data:{userId,...tagValues(body.newTag)}}):await ownedTag(tx,body.tagId);
+  if(body.action==='assign'&&body.scope!=='NARRATION') {
+   const row=await ownedTransaction(tx,body.transactionId);checkDirection(tag,row.direction);
+   await tx.transactionTagSelection.upsert({where:{transactionId:row.id},create:{transactionId:row.id,tagId:tag.id},update:{tagId:tag.id}});return {success:true,tag};
+  }
+  const values=ruleValues(body);checkDirection(tag,values.direction);
+  let current=null;if(body.transactionId) {current=await ownedTransaction(tx,body.transactionId);checkDirection(tag,current.direction);if((values.direction!=='BOTH'&&values.direction!==current.direction)||!normalizeNarration(current.notes||'').includes(values.normalizedPhrase))throw new InputError('The selected transaction must match this narration rule.');}
+  const existing=await tx.narrationTagRule.findUnique({where:{userId_normalizedPhrase_direction:{userId,normalizedPhrase:values.normalizedPhrase,direction:values.direction}}});
+  if(existing&&existing.id!==Number(body.id)&&existing.tagId!==tag.id)throw new InputError('A rule already uses this phrase and direction. Edit it in Tags.',409);
+  let rule;
+  if(body.id){await tx.narrationTagRule.findUniqueOrThrow({where:{id:accountId(body.id)}});rule=await tx.narrationTagRule.update({where:{id:Number(body.id)},data:{...values,tagId:tag.id}});}
+  else if(existing)rule=await tx.narrationTagRule.update({where:{id:existing.id},data:{...values,tagId:tag.id}});
+  else rule=await tx.narrationTagRule.create({data:{userId,tagId:tag.id,...values}});
+  if(current)await tx.transactionTagSelection.deleteMany({where:{transactionId:current.id}});
+  return {success:true,tag,rule};
+ },{timeout:30000});
+}
+export async function tagsOverview(db:any,userId:number) {
+ await ensureDefaultTags(db,userId);
+ const [tags,rules,rows]=await Promise.all([
+  db.tag.findMany({orderBy:{name:'asc'}}),db.narrationTagRule.findMany({include:{tag:true},orderBy:{updatedAt:'desc'}}),
+  db.transaction.findMany({where:{source:'BANK_STATEMENT',status:'POSTED'},include:{tagSelection:{include:{tag:true}},auditLabel:true}}),
+ ]);
+ const resolved=applyResolvedTags(rows,rules);
+ return {tags:tags.map((tag:any)=>({...tag,transactions:resolved.filter(r=>r.effectiveTag.tagId===tag.id).length})),rules:rules.map((rule:any)=>({...rule,transactions:resolved.filter(r=>r.effectiveTag.tagRuleId===rule.id).length})),total:rows.length};
+}

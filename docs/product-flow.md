@@ -40,3 +40,10 @@ Accounts, Transactions, Insights and Audit answer different questions: what exis
 - Budgets and anomaly acknowledgement are useful next steps after classifications and statement coverage become reliable.
 
 The implemented charts therefore show recorded bank cash and classified flows, with visible unknowns and gaps. Pattern headlines are descriptive observations, not conclusions about complete finances.
+
+
+## Financial tags
+
+Transactions, Insights and Audit share the same tag picker. One primary financial tag defines the meaning of an entry. A saved contains-phrase narration rule applies to matching historical and future transactions in its workspace; individual selections or explicit unmarked exceptions win over rules. Longer phrases win over broader phrases. Own-account transfers retain their protected financial meaning.
+
+Cash-spending charts include unmarked debits rather than hiding them. Savings, investments and own-account transfers are excluded; tagged refunds reduce spending. Card bills, tax and repayments are named parts of cash spending, not extra amounts added to it again. The independent wealth audit continues to distinguish debt principal from consumption. See [the full tagging design](tagging.md).

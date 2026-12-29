@@ -1,7 +1,8 @@
+import { cashSpending } from '../tags/resolve';
 import { Prisma } from '@prisma/client';
 import { calculateAccountBalance, emptyTotals } from './account-balances';
 
-export const AUDIT_CATEGORIES = ['INCOME', 'EXPENSE', 'TAX', 'REFUND', 'CARD_PAYMENT', 'TRANSFER', 'INVESTMENT', 'LOAN_PRINCIPAL', 'IGNORE', 'UNCLASSIFIED'] as const;
+export const AUDIT_CATEGORIES = ['INCOME', 'EXPENSE', 'TAX', 'REFUND', 'CARD_PAYMENT', 'TRANSFER', 'SAVINGS', 'INVESTMENT', 'LOAN_PRINCIPAL', 'IGNORE', 'UNCLASSIFIED'] as const;
 export const AUDIT_EVENTS = ['INCOME', 'TAX', 'SPENDING', 'VALUATION_GAIN', 'OTHER_INFLOW', 'OTHER_OUTFLOW', 'PF_WITHDRAWAL', 'PF_INTEREST'] as const;
 const D = (x: any) => new Prisma.Decimal(x ?? 0);
 const money = (x: any) => Number(D(x).toDecimalPlaces(2));
@@ -39,6 +40,7 @@ export function projectPayroll(jobs: any[], start: Date, end: Date) {
 
 export function ledgerCategory(tx: any) {
   if (tx.transferGroup) return 'TRANSFER';
+  if (tx.effectiveTag) return tx.effectiveTag.category;
   if (/^(transfer|repayment)_/.test(tx.referenceId ?? '')) return 'TRANSFER';
   if (/^emi_/.test(tx.referenceId ?? '')) return 'LOAN_PRINCIPAL';
   return tx.auditLabel?.category ?? 'UNCLASSIFIED';
@@ -143,7 +145,7 @@ export function buildAuditReport(input: { profile: any; jobs: any[]; events: any
   if (accounts.some(a => ['GOLD', 'DEMAT', 'FD'].includes(a.product.type)) && input.asOf !== todayInIndia()) ask('valuation-date', 'Do you have investment values from the audit cutoff date?', 'The main tracker stores latest investment values, not a historical valuation series. Use dated reported balances for historical reconciliation.', input.asOf);
   return {
     start: iso(start), asOf: input.asOf, payrollRows,
-    summary: { confirmedCardPayments: money(ledger.cardPayments), grossEarnings: money(gross), taxesPaidEstimate: money(taxes), employeePF: money(employeePF), employerPF: money(employerPF), otherDeductions: money(deductions), takeHomeEstimate: money(takeHome), pfEstimate: pfEstimate == null ? null : money(pfEstimate), openingNetWorth: openingNetWorth == null ? null : money(openingNetWorth), reportedNetWorth: closingNetWorth == null ? null : money(closingNetWorth), wealthGrowth: openingNetWorth == null || closingNetWorth == null ? null : money(closingNetWorth.minus(openingNetWorth)), impliedSpending: impliedSpending == null ? null : money(impliedSpending), declaredSpending: money(manualSpending), confirmedStatementSpending: money(confirmedSpending), confirmedStatementIncome: money(ledger.income), confirmedStatementTax: money(ledger.tax), trackedCash: money(trackedCash), trackedInvestments: money(trackedInvestments), trackedLiabilities: money(trackedLiabilities), estimatedMonths: estimates, actualMonths: payrollRows.length - estimates, unclassifiedCredits: money(ledger.unclassifiedCredits), unclassifiedDebits: money(ledger.unclassifiedDebits) },
-    questions, ledgerRows: periodTxns.map(t => ({ id: t.id, date: iso(day(t.timestamp)), account: t.account?.nickname ?? t.account?.product?.name ?? String(t.accountId), description: t.merchant?.name ?? t.notes ?? '', amount: money(t.amount), direction: t.direction, currency: t.currency, category: ledgerCategory(t), spendingCategory: t.auditLabel?.spendingCategory ?? t.merchant?.category?.name ?? null, automatic: Boolean(t.transferGroup) || /^(transfer|repayment|emi)_/.test(t.referenceId ?? '') })).sort((a, b) => b.date.localeCompare(a.date)),
+    summary: { bankCashSpending: money(periodTxns.filter(t=>t.currency==='INR').reduce((sum,t)=>sum.plus(cashSpending(t)),D(0))), unmarkedSpending: money(periodTxns.filter(t=>t.currency==='INR'&&t.direction==='DEBIT'&&t.effectiveTag?.isUnmarkedSpending).reduce((sum,t)=>sum.plus(t.amount),D(0))), confirmedCardPayments: money(ledger.cardPayments), grossEarnings: money(gross), taxesPaidEstimate: money(taxes), employeePF: money(employeePF), employerPF: money(employerPF), otherDeductions: money(deductions), takeHomeEstimate: money(takeHome), pfEstimate: pfEstimate == null ? null : money(pfEstimate), openingNetWorth: openingNetWorth == null ? null : money(openingNetWorth), reportedNetWorth: closingNetWorth == null ? null : money(closingNetWorth), wealthGrowth: openingNetWorth == null || closingNetWorth == null ? null : money(closingNetWorth.minus(openingNetWorth)), impliedSpending: impliedSpending == null ? null : money(impliedSpending), declaredSpending: money(manualSpending), confirmedStatementSpending: money(confirmedSpending), confirmedStatementIncome: money(ledger.income), confirmedStatementTax: money(ledger.tax), trackedCash: money(trackedCash), trackedInvestments: money(trackedInvestments), trackedLiabilities: money(trackedLiabilities), estimatedMonths: estimates, actualMonths: payrollRows.length - estimates, unclassifiedCredits: money(ledger.unclassifiedCredits), unclassifiedDebits: money(ledger.unclassifiedDebits) },
+    questions, ledgerRows: periodTxns.map(t => ({ id: t.id, date: iso(day(t.timestamp)), account: t.account?.nickname ?? t.account?.product?.name ?? String(t.accountId), description: t.notes ?? t.merchant?.name ?? '', amount: money(t.amount), direction: t.direction, currency: t.currency, ...t.effectiveTag, category: ledgerCategory(t), spendingCategory: t.effectiveTag?.spendingCategory ?? t.auditLabel?.spendingCategory ?? t.merchant?.category?.name ?? null, automatic: Boolean(t.transferGroup) || /^(transfer|repayment|emi)_/.test(t.referenceId ?? '') })).sort((a, b) => b.date.localeCompare(a.date)),
   };
 }

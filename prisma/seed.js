@@ -99,6 +99,15 @@ async function seed(){
   await tx.auditTransactionLabel.createMany({data:imported.map(t=>({transactionId:t.id,...flowLabels.get(t.importKey)})),skipDuplicates:true});
   await tx.transaction.upsert({where:{accountId_importKey:{accountId:main.id,importKey:'demo-pending'}},create:{accountId:main.id,importKey:'demo-pending',amount:'999',direction:'DEBIT',timestamp:today,status:'PENDING',source:'BANK_STATEMENT',notes:'DEMO · Pending debit excluded from balances'},update:{}});
   await tx.transaction.upsert({where:{accountId_importKey:{accountId:main.id,importKey:'demo-legacy'}},create:{accountId:main.id,importKey:'demo-legacy',amount:'555',direction:'DEBIT',timestamp:date(3,5),status:'POSTED',source:'LEGACY',notes:'DEMO · Old manual record, excluded from verified bank balances'},update:{}});
+  // Narration rules are dynamic; individual selections demonstrate exceptions.
+  const demoTags={};
+  for(const definition of [{name:'Salary',kind:'INCOME',color:'#10b981'},{name:'Stocks',kind:'INVESTMENT',color:'#8b5cf6'},{name:'Dining',kind:'SPENDING',color:'#f97316'},{name:'Coffee treat',kind:'SPENDING',color:'#ec4899'},{name:'Savings',kind:'SAVINGS',color:'#06b6d4'},{name:'Gold',kind:'INVESTMENT',color:'#d97706'}])demoTags[definition.name]=await tx.tag.upsert({where:{userId_name:{userId,name:definition.name}},create:{userId,...definition},update:{}});
+  for(const [phrase,tagName,direction] of [['Salary from Demo Studio','Salary','CREDIT'],['Monthly index fund purchase','Stocks','DEBIT'],['Coffee stop','Dining','DEBIT'],['Transfer to own savings','Savings','DEBIT']]){
+   const normalizedPhrase=phrase.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();
+   await tx.narrationTagRule.upsert({where:{userId_normalizedPhrase_direction:{userId,normalizedPhrase,direction}},create:{userId,tagId:demoTags[tagName].id,phrase,normalizedPhrase,direction,enabled:true},update:{}});
+  }
+  const coffeeKeys=bankRows.filter(r=>r.notes.includes('Coffee stop')).slice(0,2).map(r=>r.importKey);
+  for(let index=0;index<coffeeKeys.length;index++){const row=imported.find(r=>r.importKey===coffeeKeys[index]);if(row)await tx.transactionTagSelection.upsert({where:{transactionId:row.id},create:{transactionId:row.id,tagId:index===0?demoTags['Coffee treat'].id:null},update:{}});}
   const positions=[['INE000DEMO01','Demo Broad Market ETF',100+investmentContributions/250,250,25000+investmentContributions],['INE000DEMO02','Demo Blue Chip Shares',15,2100,31500],['INE000DEMO03','Demo Green Energy ETF',100,180,18000],['INE000DEMO04','Demo Global Equity Fund',50,280,14000]];
   for(const [isin,scripName,quantity,rate,valuation]of positions)await tx.holding.upsert({where:{accountId_isin:{accountId:demat.id,isin}},create:{accountId:demat.id,isin,scripName,quantity:String(quantity),freeQty:String(quantity),rate:String(rate),valuation:String(valuation),asOfDate:today},update:{quantity:String(quantity),rate:String(rate),valuation:String(valuation),asOfDate:today}});
   await tx.financialAccount.update({where:{id:demat.id},data:{currentBalance:String(88500+investmentContributions)}});

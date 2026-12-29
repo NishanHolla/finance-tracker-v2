@@ -61,6 +61,7 @@ model User {
   name      String?
   email     String?            @unique
   kind      String             @default("PERSONAL")
+  tagsInitialized Boolean      @default(false)
   createdAt DateTime           @default(now())
 
   auditProfile AuditProfile?
@@ -71,6 +72,8 @@ model User {
   auditAnswers AuditAnswer[]
   statementRows StatementTransaction[]
   merchants Merchant[]
+  financeTags Tag[]
+  narrationRules NarrationTagRule[]
 
   // Relations
   accounts  FinancialAccount[] @relation("UserAccounts")
@@ -199,6 +202,7 @@ model Transaction {
   transferGroup String?
   importKey   String?
   auditLabel  AuditTransactionLabel?
+  tagSelection TransactionTagSelection?
   createdAt   DateTime             @default(now())
 
   // Relations
@@ -234,13 +238,22 @@ model BalanceSnapshot {
 // Tags for transactions (many-to-many)
 model Tag {
   id        Int              @id @default(autoincrement())
-  name      String           @unique
+  name      String
+  userId    Int
+  kind      String           @default("SPENDING")
+  color     String           @default("#6366f1")
+  updatedAt DateTime         @updatedAt
+  user      User             @relation(fields: [userId], references: [id])
+  selections TransactionTagSelection[]
+  narrationRules NarrationTagRule[]
   createdAt DateTime         @default(now())
 
   transactionTags TransactionTag[] @relation("TagTransactions")
 
   @@map("tags")
   @@schema("public")
+  @@unique([userId, name])
+  @@index([userId])
 }
 
 // Join table for Transaction <-> Tag (explicit many-to-many)
@@ -490,5 +503,37 @@ model AuditTransactionLabel {
   spendingCategory String?
   transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
   @@map("audit_transaction_labels")
+  @@schema("public")
+}
+
+
+// One primary financial tag per entry. A null tag is an explicit unmarked exception.
+model TransactionTagSelection {
+  transactionId Int @id
+  tagId Int?
+  updatedAt DateTime @updatedAt
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  tag Tag? @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  @@index([tagId])
+  @@map("transaction_tag_selections")
+  @@schema("public")
+}
+
+model NarrationTagRule {
+  id Int @id @default(autoincrement())
+  userId Int
+  tagId Int
+  phrase String
+  normalizedPhrase String
+  direction String @default("BOTH")
+  enabled Boolean @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id])
+  tag Tag @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  @@unique([userId, normalizedPhrase, direction])
+  @@index([userId, enabled])
+  @@index([tagId])
+  @@map("narration_tag_rules")
   @@schema("public")
 }

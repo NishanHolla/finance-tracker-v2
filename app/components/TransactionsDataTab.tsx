@@ -4,6 +4,7 @@ import { workspaceFetch } from '@/lib/workspaces/client';
 import { useEffect, useMemo, useState } from 'react';
 import { GridColDef } from '@mui/x-data-grid';
 import { Transaction } from '../types';
+import TagPicker from './TagPicker';
 import StatementImportModal from './StatementImportModal';
 import SearchableDataGrid from './SearchableDataGrid';
 
@@ -37,18 +38,18 @@ export default function TransactionsTab({ transactions, onRefresh }: { transacti
     } catch(e) { setError(e instanceof Error ? e.message : 'Could not update match.'); }
     finally { setBusy(false); }
   }
-  const rows = useMemo(() => (view === 'legacy' ? legacy : transactions).map((t: any) => ({ id:t.txn_id, date:t.txn_ts, description:t.merchant, account:t.account ? `${t.account.bank} — ${t.account.product_name}` : `Account #${t.account_id}`, direction:t.direction, amount:Number(t.amount), classification:t.transfer_group ? 'Own-account transfer' : 'Review in Audit', source:t.source })), [view, legacy, transactions]);
+  const rows = useMemo(() => (view === 'legacy' ? legacy : transactions).map((t: any) => ({ ...t, id:t.txn_id, date:t.txn_ts, description:t.notes||t.merchant, account:t.account ? `${t.account.bank} — ${t.account.product_name}` : `Account #${t.account_id}`, direction:t.direction, amount:Number(t.amount), tagName:t.tagName, source:t.source })), [view, legacy, transactions]);
   const columns: GridColDef[] = [
     {field:'date', headerName:'Date', width:120, valueFormatter:(v:string)=>new Date(v).toLocaleDateString()},
     {field:'description',headerName:'Bank narration',flex:2,minWidth:200},
     {field:'account',headerName:'Account',flex:1,minWidth:180},
     {field:'direction',headerName:'Direction',width:110},
     {field:'amount',headerName:'Amount (INR)',type:'number',width:140,valueFormatter:(v:number)=>Number(v).toLocaleString()},
-    {field:'classification',headerName:'Classification',width:180},
+    {field:'tagName',headerName:'Tag / narration rule',width:230,renderCell:(params)=><TagPicker row={params.row} onSaved={onRefresh}/>},
   ];
   const leg = (row: any) => <div className="rounded border p-3"><strong>{row.account}</strong><p>{row.date} · {row.currency} {Number(row.amount).toLocaleString()}</p><p className="mt-1 break-words text-sm text-gray-600">{row.description}</p></div>;
   return <div className="p-6 text-gray-900">
-    <div className="mb-4 flex flex-wrap justify-between gap-3"><div><h2 className="text-xl font-semibold">Bank transactions</h2><p className="text-sm text-gray-600">Bank statements are the source of truth. Review classifications in Audit. Latest 100 entries are shown.</p></div><div className="flex gap-2"><a href="/statement-parser" className="rounded border px-4 py-2">Upload bank statement</a><button onClick={()=>setShowImport(true)} className="rounded bg-emerald-700 px-4 py-2 text-white">Import reviewed rows</button></div></div>
+    <div className="mb-4 flex flex-wrap justify-between gap-3"><div><h2 className="text-xl font-semibold">Bank transactions</h2><p className="text-sm text-gray-600">Bank statements are the source of truth. Tag individual entries or save narration rules here. Latest 100 entries are shown.</p></div><div className="flex gap-2"><a href="/statement-parser" className="rounded border px-4 py-2">Upload bank statement</a><button onClick={()=>setShowImport(true)} className="rounded bg-emerald-700 px-4 py-2 text-white">Import reviewed rows</button></div></div>
     <p className="mb-4 rounded bg-amber-50 p-3 text-sm">Card bill payments are bank outflows, shown separately in Audit. Individual card purchases and current card dues cannot be inferred from bank statements. Legacy entries are retained and excluded from bank-statement balances.</p>
     <div className="mb-4 flex gap-2">{[['statement','Bank statement entries'],['transfers','Own-account transfers'],['legacy','Legacy entries']].map(([value,label])=><button key={value} onClick={()=>chooseView(value)} className={`rounded border px-3 py-2 ${view===value?'bg-blue-100':''}`}>{label}</button>)}</div>
     {error&&<p role="alert" className="my-3 text-red-700">{error}</p>}

@@ -71,6 +71,20 @@ export interface FinancialAccount {
 }
 
 export interface Transaction {
+  category?: string;
+  spendingCategory?: string | null;
+  tagId?: number | null;
+  tagName?: string | null;
+  tagColor?: string;
+  tagSource?: string;
+  tagRuleId?: number | null;
+  tagRulePhrase?: string | null;
+  hasTagOverride?: boolean;
+  isUnmarkedSpending?: boolean;
+  automatic?: boolean;
+  source?: string;
+  status?: string;
+  currency?: string;
   txn_id: number;
   movement_reference?: string;
   account_id: number;

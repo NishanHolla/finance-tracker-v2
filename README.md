@@ -90,3 +90,11 @@ Insights is the landing view: monthly income/outflows, recorded bank cash histor
 Bank PDF flow: **select workspace → select bank → upload → review → import → classify → insights**. Review and final import now share one atomic action; the staged-row importer remains available for previously saved previews. Wallets live under Accounts rather than needing their own navigation item.
 
 Remaining modelling limits: full statement-period coverage and opening/closing-balance reconciliation need explicit statement-batch metadata; historical investment net worth needs dated valuations; bank-only ingestion cannot reveal cash purchases or card purchase detail. The audit remains the independent evidence/reconciliation view.
+
+## Tags, narration rules and unmarked spending
+
+Open **Tags & rules**, or click the tag beside an entry in Transactions, Insights or Audit. Create your own names (Salary, Gold, Stocks, Gym…) and choose what each means financially. Apply a tag only to that transaction, or save a contains-phrase narration rule for historical and future entries in this workspace. Matching ignores case and extra whitespace; previews show what will change. Individual exceptions win over rules; longer phrases win over broader phrases.
+
+Cash-spending charts now include **Unmarked spending**: all bank debits except savings, investments, matched own-account transfers and explicit exclusions, less tagged refunds. Card payments, tax and loan repayments are named parts of this total, not extra amounts added again. Unknown incoming credits remain separate. Use the Unmarked spending filter in Insights to work through unexplained outflows.
+
+Run `npm run db:generate` and `npm run db:migrate` after updating. `npm run db:seed` also adds fictional narration rules and individual exceptions to Demo. Restart an already-running development server after generating the updated client. See [tagging rules and accounting semantics](docs/tagging.md).

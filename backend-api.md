@@ -32,3 +32,13 @@ Example import after staging:
 IDs in this example are placeholders. Use the IDs returned for the selected bank account. An import is atomic and duplicate-safe. See the README for balance, transfer-matching and statement-coverage limitations.
 
 Financial requests must include `x-finance-workspace: WORKSPACE_ID`; missing or unknown selections return 400/404. IDs in payloads cannot move records into another workspace. The users compatibility endpoint exposes the same workspace operations. Workspaces are local organizational profiles, without logins.
+
+### Financial tags
+
+- `GET /api/v1/tags` returns the selected workspace's tag catalogue and rules; `?overview=1` adds resolved use counts.
+- `POST /api/v1/tags/preview` previews a contains-phrase rule (`phrase`, `direction`, `tagId`, optional `transactionId` / `ruleId`).
+- `POST /api/v1/tags` accepts `createTag`, `updateTag`, `deleteTag`, `assign`, `clear`, `inherit`, `saveRule`, `toggleRule`, and `deleteRule` actions.
+- `assign` takes `transactionId` plus `tagId` (or `newTag`). `scope=NARRATION` also takes a `phrase` and `direction` and makes that entry follow the saved rule. Otherwise it creates an individual override.
+- `clear` creates an explicit unmarked exception; `inherit` removes the exception so narration rules/earlier classifications apply again.
+
+All endpoints require `x-finance-workspace`. Financial amounts and bank narrations are immutable; tagging only changes their interpretation. See `docs/tagging.md` for precedence and chart arithmetic.

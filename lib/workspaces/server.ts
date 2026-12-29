@@ -2,7 +2,7 @@ import { prisma as database } from '../prisma';
 import { InputError } from '../services/ledger-movements';
 import { NextResponse } from 'next/server';
 
-const direct = new Set(['financialAccount', 'emi', 'goal', 'splitwiseEntry', 'auditJob', 'auditEvent', 'auditDocument', 'auditAnswer', 'statementTransaction', 'merchant']);
+const direct = new Set(['financialAccount', 'emi', 'goal', 'splitwiseEntry', 'auditJob', 'auditEvent', 'auditDocument', 'auditAnswer', 'statementTransaction', 'merchant', 'tag', 'narrationTagRule']);
 const cashChildren = new Set(['transaction', 'holding', 'balanceSnapshot']);
 const readsAndWrites = new Set(['findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'findMany', 'count', 'aggregate', 'groupBy', 'update', 'updateMany', 'updateManyAndReturn', 'delete', 'deleteMany', 'upsert']);
 
@@ -12,7 +12,7 @@ export function workspaceDatabase(userId: number, client: any = database): typeo
     if (direct.has(model)) return { userId };
     if (cashChildren.has(model)) return { account: { userId } };
     if (model === 'auditSalaryMonth') return { job: { userId } };
-    if (model === 'auditTransactionLabel') return { transaction: { account: { userId } } };
+    if (model === 'auditTransactionLabel' || model === 'transactionTagSelection') return { transaction: { account: { userId } } };
     if (model === 'auditProfile' || model === 'goldRate' || model === 'user') return { id: userId };
     return null;
   };
@@ -30,7 +30,8 @@ export function workspaceDatabase(userId: number, client: any = database): typeo
     if (model === 'auditProfile' || model === 'goldRate') data.id = userId;
     if ((cashChildren.has(model) || ['emi','goal','statementTransaction'].includes(model)) && data.accountId != null) await parent('financialAccount', data.accountId, { userId });
     if ((model === 'auditSalaryMonth' && (creating || data.jobId != null)) || (model === 'auditDocument' && data.jobId != null)) await parent('auditJob', data.jobId, { userId });
-    if (model === 'auditTransactionLabel' && (creating || data.transactionId != null)) await parent('transaction', data.transactionId, { account: { userId } });
+    if (['auditTransactionLabel','transactionTagSelection'].includes(model) && (creating || data.transactionId != null)) await parent('transaction', data.transactionId, { account: { userId } });
+    if (['transactionTagSelection','narrationTagRule'].includes(model) && data.tagId != null) await parent('tag', data.tagId, { userId });
     if (data.merchantId != null) await parent('merchant', data.merchantId, { userId });
     // Nested writes are not used by these endpoints and must not bypass ownership checks.
     for (const value of Object.values(data)) if (value && typeof value === 'object' && ['connect','connectOrCreate','create','createMany','disconnect','set','delete','deleteMany','update','updateMany','upsert'].some(key => key in value)) throw new InputError('Nested financial writes are not supported.');

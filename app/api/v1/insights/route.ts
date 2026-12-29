@@ -1,3 +1,5 @@
+import { applyResolvedTags } from '@/lib/tags/resolve';
+import { enabledRules } from '@/lib/tags/service';
 import { NextResponse } from 'next/server';
 import { withWorkspace } from '@/lib/workspaces/server';
 import { InputError } from '@/lib/services/ledger-movements';
@@ -8,7 +10,7 @@ export const GET=withWorkspace(async(request,_context,{prisma})=>{
  const accounts=await prisma.financialAccount.findMany({where:{product:{type:{in:['SAVINGS','CURRENT','DEBIT_CARD']}}},include:{product:true},orderBy:{id:'asc'}});
  const selectedId=params.get('accountId')?Number(params.get('accountId')):null;
  const selected=selectedId?accounts.filter(a=>a.id===selectedId):accounts;
- const transactions=await prisma.transaction.findMany({where:{accountId:{in:selected.map(a=>a.id)},source:'BANK_STATEMENT',status:'POSTED',currency:'INR'},include:{auditLabel:true,merchant:{include:{category:true}},account:{include:{product:true}}},orderBy:{timestamp:'asc'}});
+ const transactions=await prisma.transaction.findMany({where:{accountId:{in:selected.map(a=>a.id)},source:'BANK_STATEMENT',status:'POSTED',currency:'INR'},include:{tagSelection:{include:{tag:true}},auditLabel:true,merchant:{include:{category:true}},account:{include:{product:true}}},orderBy:{timestamp:'asc'}});
  const today=todayInIndia();
  const to=params.get('to')||today;
  const start=new Date(to+'T00:00:00Z');start.setUTCMonth(start.getUTCMonth()-11,1);
@@ -16,5 +18,5 @@ export const GET=withWorkspace(async(request,_context,{prisma})=>{
  for(const value of [from,to])if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number.isNaN(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value)throw new InputError('Choose valid calendar dates.');
  if(from>to||to>today||Date.parse(to)-Date.parse(from)>3660*86400000)throw new InputError('Choose a range of up to ten years ending today or earlier.');
  const examples=await prisma.auditDocument.findMany({where:{filename:{startsWith:'DEMO practice'}},select:{id:true,filename:true,kind:true}});
- return NextResponse.json({...buildInsights(selected,transactions,from,to),accounts:accounts.map(a=>({id:a.id,name:a.nickname||a.product.name})),examples},{headers:{'Cache-Control':'no-store'}});
+ return NextResponse.json({...buildInsights(selected,applyResolvedTags(transactions,await enabledRules(prisma)),from,to),accounts:accounts.map(a=>({id:a.id,name:a.nickname||a.product.name})),examples},{headers:{'Cache-Control':'no-store'}});
 });

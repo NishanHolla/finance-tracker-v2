@@ -1,10 +1,15 @@
+import { applyResolvedTags } from '@/lib/tags/resolve';
+import { enabledRules } from '@/lib/tags/service';
 import { withWorkspace, workspaceFailure, type WorkspaceContext } from '@/lib/workspaces/server';
 import { InputError, positiveMoney, validDate } from '@/lib/services/ledger-movements';
 import { NextRequest, NextResponse } from "next/server";
 
 const mapTransaction = (transaction: any) => ({
   txn_id: transaction.id,
+  ...transaction.effectiveTag,
   source: transaction.source,
+  status: transaction.status,
+  currency: transaction.currency,
   transfer_group: transaction.transferGroup,
   movement_reference: transaction.referenceId && /^(transfer|repayment)_/.test(transaction.referenceId) ? transaction.referenceId : undefined,
   account_id: transaction.accountId,
@@ -57,11 +62,11 @@ export const GET = withWorkspace(async (request: NextRequest, _routeContext: any
     orderBy: { timestamp: "desc" },
     take: limit,
     skip: offset,
-    include: { account: { include: { product: { include: { bank: true } } } }, merchant: true },
+    include: { account: { include: { product: { include: { bank: true } } } }, merchant: {include:{category:true}}, auditLabel:true, tagSelection:{include:{tag:true}} },
   });
 
   return NextResponse.json({
-    transactions: transactions.map(mapTransaction),
+    transactions: applyResolvedTags(transactions,await enabledRules(prisma)).map(mapTransaction),
     pagination: { total, limit, offset },
   });
 });

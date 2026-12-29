@@ -1,3 +1,4 @@
+import { changeTags } from '@/lib/tags/service';
 import { withWorkspace, workspaceFailure, type WorkspaceContext } from '@/lib/workspaces/server';
 import { NextRequest, NextResponse } from 'next/server';
 import { auditData } from '@/lib/services/audit-data';
@@ -49,9 +50,14 @@ export const POST = withWorkspace(async (request: NextRequest, _routeContext: an
       if ((tx.transferGroup || /^(transfer|repayment|emi)_/.test(tx.referenceId ?? '')) && body.category !== ledgerCategory(tx)) throw new InputError('Paired transfers and principal payments are automatically excluded.');
       if (['INCOME', 'REFUND'].includes(body.category) && tx.direction !== 'CREDIT') throw new InputError('Income/refunds must be credit entries.');
       if (['EXPENSE', 'TAX', 'CARD_PAYMENT'].includes(body.category) && tx.direction !== 'DEBIT') throw new InputError('Expenses/taxes must be debit entries.');
-      const spendingCategory = ['EXPENSE','REFUND'].includes(body.category)
-        ? (typeof body.spendingCategory === 'string' ? body.spendingCategory.trim().slice(0,60) || null : tx.auditLabel?.spendingCategory ?? null) : null;
-      await prisma.auditTransactionLabel.upsert({ where: { transactionId: id }, create: { transactionId: id, category: body.category, spendingCategory }, update: { category: body.category, spendingCategory } });
+      if(body.category==='UNCLASSIFIED')await changeTags(prisma,workspaceId,{action:'clear',transactionId:id});
+      else if(body.category!=='TRANSFER') {
+        const map:Record<string,string>={INCOME:'INCOME',EXPENSE:'SPENDING',REFUND:'SPENDING',TAX:'TAX',CARD_PAYMENT:'CARD_PAYMENT',INVESTMENT:'INVESTMENT',SAVINGS:'SAVINGS',LOAN_PRINCIPAL:'LOAN_PRINCIPAL',IGNORE:'IGNORE'};
+        const name=body.spendingCategory||({INCOME:'Other income',EXPENSE:'Other spending',REFUND:'Other spending',TAX:'Tax',CARD_PAYMENT:'Card bills',INVESTMENT:'Investments',SAVINGS:'Savings',LOAN_PRINCIPAL:'Loan repayments',IGNORE:'Excluded'} as Record<string,string>)[body.category];
+        const tag=await prisma.tag.upsert({where:{userId_name:{userId:workspaceId,name}},create:{userId:workspaceId,name,kind:map[body.category],color:'#6366f1'},update:{}});
+        if(tag.kind!==map[body.category])throw new InputError('This tag name already has another financial meaning. Choose a different name.');
+        await changeTags(prisma,workspaceId,{action:'assign',scope:'TRANSACTION',transactionId:id,tagId:tag.id});
+      }
     } else if (body.action === 'delete') {
       if (body.entity === 'job') await prisma.auditJob.delete({ where: { id: accountId(body.id) } });
       else if (body.entity === 'month') await prisma.auditSalaryMonth.delete({ where: { id: accountId(body.id) } });

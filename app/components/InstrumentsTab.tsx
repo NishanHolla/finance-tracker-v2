@@ -17,6 +17,7 @@ export default function InstrumentsTab({
   accounts: FinancialAccount[];
   onRefresh: () => void;
 }) {
+  const [section,setSection]=useState('accounts');
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [editingAccount, setEditingAccount] = useState<FinancialAccount | null>(null);
 
@@ -104,8 +105,8 @@ export default function InstrumentsTab({
     <div className="p-6">
       <div className="flex justify-between items-center mb-4">
         <div>
-          <h2 className="text-xl font-semibold text-gray-900">All Instruments</h2>
-          <p className="text-sm text-gray-600">Banks, cards, loans, demat, wallets — search in the toolbar</p>
+          <h2 className="text-xl font-semibold text-gray-900">Accounts & cards</h2>
+          <p className="text-sm text-gray-600">Your accounts, payment cards and financial relationships, in one place.</p>
         </div>
         <button
           onClick={() => {
@@ -134,12 +135,12 @@ export default function InstrumentsTab({
         />
       )}
 
-      <PaymentInstruments />
-      <SearchableDataGrid
+      <div className="account-view-tabs" role="group" aria-label="Accounts view">{[['accounts','Account register'],['cards','Payment cards']].map(([key,label])=><button key={key} aria-pressed={section===key} onClick={()=>setSection(key)} className={section===key?'is-active':''}>{label}{key==='accounts'&&<span>{accounts.length}</span>}</button>)}</div>
+      {section==='cards'?<PaymentInstruments />:<SearchableDataGrid
         rows={rows}
         columns={columns}
-        emptyMessage="No instruments yet. Add an account to get started."
-      />
+        emptyMessage="No accounts yet. Add an account to get started."
+      />}
     </div>
   );
 }

@@ -50,8 +50,8 @@ export default function SearchableDataGrid({
           placeholder="Search…"
           size="small"
           fullWidth
-          sx={{ mb: 1.5, maxWidth: 360 }}
-          slotProps={{ input: {
+          sx={{ mb: 2, maxWidth: 380, '& .MuiOutlinedInput-root': {borderRadius:'10px', backgroundColor:'background.paper'} }}
+          slotProps={{ htmlInput:{'aria-label':'Search records'}, input: {
             startAdornment: (
               <InputAdornment position="start">
                 <SearchIcon fontSize="small" sx={{ color: 'text.secondary' }} />
@@ -75,7 +75,13 @@ export default function SearchableDataGrid({
             }}
             sx={{
               border: 1, borderColor: 'divider',
-              borderRadius: 1,
+              borderRadius: '12px',
+              fontSize: '0.8125rem',
+              '& .MuiDataGrid-cell':{borderColor:'divider',display:'flex',alignItems:'center'},
+              '& .MuiDataGrid-columnHeaderTitle':{fontSize:'0.72rem',fontWeight:600,letterSpacing:'0.02em'},
+              '& .MuiDataGrid-row:hover':{backgroundColor:'action.hover'},
+              '& .MuiDataGrid-footerContainer':{borderColor:'divider'},
+              '& .MuiDataGrid-cell:focus-within':{outlineOffset:-2},
               backgroundColor: 'background.paper',
               '& .MuiDataGrid-columnHeaders': {
                 backgroundColor: 'background.default',

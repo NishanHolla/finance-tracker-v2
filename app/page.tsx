@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import AppIcon from './components/AppIcon';
 import { useState, useEffect, Suspense } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { FinancialAccount, Transaction, CalculatedBalance, Holding, SplitwiseEntry } from './types';
 import { apiClient } from './lib/api';
 import InstrumentsTab from './components/InstrumentsTab';
@@ -52,11 +53,11 @@ const VALID_TABS: TabId[] = [
 
 function DashboardInner() {
   const searchParams = useSearchParams();
-  const router = useRouter();
   const tabParam = searchParams.get('tab');
   const initialTab: TabId =
     tabParam && VALID_TABS.includes(tabParam as TabId) ? (tabParam as TabId) : 'insights';
 
+  const [mobileNav,setMobileNav]=useState(false);
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
   const [accounts, setAccounts] = useState<FinancialAccount[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -152,60 +153,25 @@ function DashboardInner() {
     {id:'emis',label:'EMIs'}, {id:'goals',label:'Goals'}, {id:'splitwise',label:'Money owed'},
   ];
 
+  const navGroups:{name:string;ids:TabId[]}[]=[
+    {name:'Overview',ids:['insights','transactions','balances']},
+    {name:'Your portfolio',ids:['instruments','holdings']},
+    {name:'Organize',ids:['statements','tags','audit']},
+    {name:'Plan ahead',ids:['goals','emis','splitwise','tax']},
+  ];
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">Finance Tracker</h1>
-            <p className="mt-2 text-gray-600">
-              Manage accounts, holdings, wallets, and transactions
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <GoldRateSettings onSaved={fetchData} />
-            <Link
-              href="/holdings-parser"
-              className="inline-flex items-center justify-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
-              Import holdings
-            </Link>
-            <Link
-              href="/statement-parser"
-              className="inline-flex items-center justify-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
-              Upload bank statement
-            </Link>
-          </div>
-        </div>
-
-        <div className="flex flex-col md:flex-row gap-6">
-          <aside className="md:w-52 shrink-0">
-            <nav className="bg-white shadow rounded-lg p-2 flex md:flex-col gap-1 overflow-x-auto">
-              {navItems.map((item) => (
-                <button
-                  key={item.id}
-                  onClick={() => {setActiveTab(item.id);router.push('/?tab='+item.id,{scroll:false});}}
-                  className={`flex items-center justify-between gap-2 px-3 py-2 rounded-md text-sm font-medium whitespace-nowrap text-left ${
-                    activeTab === item.id
-                      ? 'bg-blue-50 text-blue-700'
-                      : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
-                  }`}
-                >
-                  <span>{item.label}</span>
-                  {item.count != null && item.count > 0 && (
-                    <span className="bg-gray-100 text-gray-600 py-0.5 px-2 rounded-full text-xs">
-                      {item.count}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </nav>
+    <div className="workspace-dashboard">
+      <button type="button" className="mobile-navigation" aria-expanded={mobileNav} aria-controls="workspace-navigation" onClick={()=>setMobileNav(!mobileNav)}><span><AppIcon name={activeTab}/>{navItems.find(item=>item.id===activeTab)?.label||'Workspace'}</span><AppIcon name={mobileNav?'close':'menu'}/></button>
+      <div className="dashboard-layout">
+          <aside id="workspace-navigation" className={`app-sidebar ${mobileNav?'is-open':''}`}>
+            <nav aria-label="Main navigation">{navGroups.map(group=><div key={group.name} className="nav-group"><p className="nav-group-label">{group.name}</p>{group.ids.map(id=>navItems.find(item=>item.id===id)!).map(item=><Link key={item.id} href={'/?tab='+item.id} scroll={false} aria-current={activeTab===item.id?'page':undefined} onClick={()=>{setActiveTab(item.id);setMobileNav(false);}} className={`sidebar-link ${activeTab===item.id?'is-active':''}`}><AppIcon name={item.id}/><span>{item.label}</span>{activeTab===item.id&&<span className="nav-active-dot"/>}</Link>)}</div>)}</nav>
+            <div className="sidebar-tools"><p className="nav-group-label">Quick tools</p><GoldRateSettings onSaved={fetchData}/><Link href="/holdings-parser"><AppIcon name="holdings"/>Import holdings<AppIcon name="arrow"/></Link></div>
+            <div className="sidebar-note"><span className="sidebar-note-dot"/><span>One workspace.<br/><strong>Your complete picture.</strong></span></div>
           </aside>
-
-          <div className="flex-1 min-w-0 bg-white shadow rounded-lg">
+          <div className="dashboard-main"><div className="dashboard-breadcrumb"><span>Workspace</span><span aria-hidden="true">/</span><strong>{navItems.find(item=>item.id===activeTab)?.label||'Overview'}</strong></div>
+          <div className={`dashboard-panel ${activeTab==='insights'?'insights-panel':'workspace-page'}`}>
             {loading && !selfLoading ? (
-              <div className="p-6 text-center">
+              <div className="loading-panel" role="status">
                 <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
                 <p className="mt-2 text-gray-600">Loading...</p>
               </div>
@@ -241,7 +207,7 @@ function DashboardInner() {
               </>
             )}
           </div>
-        </div>
+          </div>
       </div>
     </div>
   );

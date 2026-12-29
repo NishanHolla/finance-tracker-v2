@@ -9,15 +9,16 @@ export const GET=withWorkspace(async(request,_context,{prisma})=>{
  const params=new URL(request.url).searchParams;
  const accounts=await prisma.financialAccount.findMany({where:{product:{type:{in:['SAVINGS','CURRENT','DEBIT_CARD']}}},include:{product:true},orderBy:{id:'asc'}});
  const selectedId=params.get('accountId')?Number(params.get('accountId')):null;
+ if(selectedId!=null&&(!Number.isSafeInteger(selectedId)||!accounts.some(a=>a.id===selectedId)))throw new InputError('Choose a bank account in this workspace.');
  const selected=selectedId?accounts.filter(a=>a.id===selectedId):accounts;
  const transactions=await prisma.transaction.findMany({where:{accountId:{in:selected.map(a=>a.id)},source:'BANK_STATEMENT',status:'POSTED',currency:'INR'},include:{paymentInstrument:true,tagSelection:{include:{tag:true}},auditLabel:true,merchant:{include:{category:true}},account:{include:{product:true}}},orderBy:{timestamp:'asc'}});
  const today=todayInIndia();
  const to=params.get('to')||today;
  const start=new Date(to+'T00:00:00Z');start.setUTCMonth(start.getUTCMonth()-11,1);
- const from=params.get('from')||start.toISOString().slice(0,10);
+ const from=(params.get('range')==='all'?transactions[0]?.timestamp?.toISOString().slice(0,10):params.get('from'))||start.toISOString().slice(0,10);
  for(const value of [from,to])if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||Number.isNaN(Date.parse(value))||new Date(value).toISOString().slice(0,10)!==value)throw new InputError('Choose valid calendar dates.');
  const firstRecorded=transactions[0]?.timestamp?new Date(transactions[0].timestamp).toISOString().slice(0,10):null;
  if(from>to||to>today||(Date.parse(to)-Date.parse(from)>3660*86400000&&from!==firstRecorded))throw new InputError('Choose dates ending today or earlier. Custom ranges can span up to ten years; All time includes the full recorded history.');
  const examples=await prisma.auditDocument.findMany({where:{filename:{startsWith:'DEMO practice'}},select:{id:true,filename:true,kind:true}});
- return NextResponse.json({...buildInsights(selected,applyResolvedTags(transactions,await enabledRules(prisma)),from,to),accounts:accounts.map(a=>({id:a.id,name:a.nickname||a.product.name})),examples},{headers:{'Cache-Control':'no-store'}});
+ return NextResponse.json({...buildInsights(selected,applyResolvedTags(transactions,await enabledRules(prisma)),from,to),accounts:accounts.map(a=>({id:a.id,name:(a.nickname||a.product.name)+(/\d{4}$/.test(a.maskedNumber||'')?' · '+String(a.maskedNumber).slice(-4):'')})),examples},{headers:{'Cache-Control':'no-store'}});
 });

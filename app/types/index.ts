@@ -71,6 +71,10 @@ export interface FinancialAccount {
 }
 
 export interface Transaction {
+  channel?: string;
+  channelSource?: string;
+  channelReason?: string;
+  paymentChannelOverride?: string | null;
   paymentInstrumentId?: number | null;
   paymentInstrument?: {id:number;name:string;kind:string;lastFour?:string|null} | null;
   source_statement_id?: string | null;

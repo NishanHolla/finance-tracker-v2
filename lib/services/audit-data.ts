@@ -12,7 +12,7 @@ export async function auditData(asOf = todayInIndia(), db = prisma) {
     db.auditJob.findMany({ include: { months: true }, orderBy: { startDate: 'asc' } }),
     db.auditEvent.findMany({ orderBy: { date: 'desc' } }),
     db.financialAccount.findMany({ include: { product: { include: { bank: true } }, emis: true } }),
-    db.transaction.findMany({ where: { source: 'BANK_STATEMENT', status: 'POSTED', timestamp: { lt: new Date(new Date(asOf + 'T00:00:00Z').getTime() + 86400000) } }, include: { tagSelection: {include:{tag:true}}, auditLabel: true, merchant: {include:{category:true}}, account: { include: { product: true } } } }),
+    db.transaction.findMany({ where: { source: 'BANK_STATEMENT', status: 'POSTED', timestamp: { lt: new Date(new Date(asOf + 'T00:00:00Z').getTime() + 86400000) } }, include: { paymentInstrument:true, tagSelection: {include:{tag:true}}, auditLabel: true, merchant: {include:{category:true}}, account: { include: { product: true } } } }),
     db.goldRate.findUnique({ where: { id: 1 } }), db.statementTransaction.count(), db.auditAnswer.findMany(),
     db.auditDocument.findMany({ select: { id: true, filename: true, size: true, kind: true, note: true, jobId: true, month: true, createdAt: true }, orderBy: { createdAt: 'desc' } }),
   ]);

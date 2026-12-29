@@ -9,6 +9,8 @@ const mapTransaction = (transaction: any) => ({
   paymentInstrumentId:transaction.paymentInstrumentId,
   paymentInstrument:transaction.paymentInstrument,
   ...transaction.effectiveTag,
+  ...transaction.effectiveChannel,
+  paymentChannelOverride:transaction.paymentChannelOverride,
   source: transaction.source,
   source_statement_id:transaction.sourceStatementId,
   status: transaction.status,

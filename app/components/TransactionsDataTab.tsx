@@ -4,6 +4,7 @@ import { workspaceFetch } from '@/lib/workspaces/client';
 import { useEffect, useMemo, useState } from 'react';
 import { GridColDef } from '@mui/x-data-grid';
 import { Transaction } from '../types';
+import SpendingChannelPicker from './SpendingChannelPicker';
 import TagPicker from './TagPicker';
 import StatementSourceLink from './StatementSourceLink';
 import StatementImportModal from './StatementImportModal';
@@ -46,6 +47,7 @@ export default function TransactionsTab({ transactions, onRefresh }: { transacti
     {field:'account',headerName:'Account',flex:1,minWidth:180},
     {field:'direction',headerName:'Direction',width:110},
     {field:'amount',headerName:'Amount (INR)',type:'number',width:140,valueFormatter:(v:number)=>Number(v).toLocaleString()},
+    {field:'channel',headerName:'Payment channel',width:195,renderCell:params=><SpendingChannelPicker row={params.row} onSaved={onRefresh}/>},
     {field:'tagName',headerName:'Tag / narration rule',width:230,renderCell:(params)=><TagPicker row={params.row} onSaved={onRefresh}/>},
   ];
   const leg = (row: any) => <div className="rounded border p-3"><strong>{row.account}</strong><p>{row.date} · {row.currency} {Number(row.amount).toLocaleString()}</p><p className="mt-1 break-words text-sm text-gray-600">{row.description}</p></div>;

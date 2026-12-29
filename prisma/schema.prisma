@@ -194,6 +194,7 @@ model Merchant {
 model Transaction {
   id          Int                  @id @default(autoincrement())
   accountId   Int
+  paymentChannelOverride String?
   paymentInstrumentId Int?
   paymentInstrument PaymentInstrument? @relation(fields: [paymentInstrumentId], references: [id], onDelete: SetNull)
   merchantId  Int?

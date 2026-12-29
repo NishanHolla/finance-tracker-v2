@@ -87,3 +87,17 @@ Percentage-growth headlines are withheld while statement coverage is unverified.
 A shared branded header provides workspace management, region selection, theme switching and statement upload across pages. Dashboard navigation uses grouped icon links, breadcrumbs and an expandable mobile menu. Account records and payment-card details have separate views so card tiles do not obscure the account register. Card benefits and explanatory bank-transaction notes are available through expandable details. The footer credits Nishan Holla in BLR.
 
 The app frame uses a shared light/dark palette, Geist typography, outlined vector icons, consistent controls and data-table surfaces. Loading cards distinguish pending requests from empty collections. Keyboard focus, skip-to-content and labelled icon controls support navigation without a pointer. The Insights content and chart components are kept separate from these non-Insights page styles.
+
+## Insights PDF export
+
+Download PDF exports the current Insights view, selected period/account and current chart settings as a local A4 report. The report includes workspace/context metadata, visible summaries and charts, and numbered pages. It does not upload data to a PDF service. Explore exports only the currently rendered entries and states the displayed/matching counts. Long sections are paginated as images; report text inside screenshots is not selectable.
+
+Export cancels if the privacy shield is activated, the view/filter settings change or the component unmounts. The privacy screen reads “Nothing to see here” and retains the explicit Show finances action.
+
+## Spending by channel
+
+Insights → Spending includes a combined ranked-bar distribution with an optional pie view for UPI, debit cards, credit-card bills, bank transfers, cash and unmarked. The six signed channel totals reconcile to net recorded spending: refunds reduce their channel, while savings/investments and matched own-account transfers remain excluded. Zero channels remain visible in the legend. Pie percentages use positive amounts and cannot represent negative net-refund slices.
+
+Channels are independent metadata, not new financial tags. Transaction-specific corrections take priority; null means automatic detection and explicit UNMARKED means intentionally unmarked. Automatic detection prioritizes classified or explicitly narrated credit-card bills over rails, then UPI/VPA markers, cash/ATM markers, linked debit cards or POS/e-commerce markers, then NEFT/IMPS/RTGS/direct-debit/cheque markers. Merchant names alone do not identify payment channels. Credit-card bills are bank payment dates/amounts, not itemized card purchases. Cash withdrawals cannot identify downstream cash purchases and are excluded if classified as transfers.
+
+Select a channel to explore its entries. Payment channel controls in Explore, Transactions and the classification dialog save corrections in `transactions.paymentChannelOverride`, preserving narration, amount, instrument link and financial category. Auto restores detection. The API checks workspace ownership and only updates posted bank-statement outflows/refunds; protected own-account transfers cannot be turned into spending through a channel change. Successful corrections invalidate the browser chart cache. No channel narration rule is created by an individual correction.

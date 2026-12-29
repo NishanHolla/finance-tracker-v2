@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import SpendingChannelPicker from './SpendingChannelPicker';
 import TransactionInstrument from './TransactionInstrument';
 import Link from 'next/link';
 import {workspaceFetch} from '@/lib/workspaces/client';
@@ -36,6 +37,7 @@ function TagDialog({row,onClose,onSaved}:{row:any;onClose:()=>void;onSaved:()=>v
   <div className="flex items-start justify-between gap-3"><div><h2 id="tag-dialog-title" className="text-xl font-semibold">Tag this entry</h2><p className="mt-1 text-sm text-gray-500">{String(row.date||row.txn_ts||'').slice(0,10)} · {row.direction} · ₹{Number(row.amount).toLocaleString('en-IN')}</p></div><button type="button" onClick={onClose} disabled={busy} aria-label="Close tag editor" className={button}>✕</button></div>
   <p className="my-4 break-words rounded-lg bg-gray-50 p-3 text-sm">{row.description||row.notes||'No narration supplied'}</p>
   {catalogError&&<p className="mb-3 text-sm text-red-700">{catalogError}</p>}
+  <div className="my-4 rounded-lg border border-gray-200 p-3"><p className="mb-2 text-sm font-medium">Payment channel (independent of category)</p><SpendingChannelPicker row={row} onSaved={onSaved}/></div>
   <TransactionInstrument row={row} onSaved={onSaved}/>
   <form onSubmit={e=>{e.preventDefault();void save();}} className="space-y-4">
    <label className="block text-sm font-medium">Main category<select aria-label="Main category" value={category} onChange={e=>{setCategory(e.target.value);setTagId('');}} className={input+' mt-1'}>{Object.entries(MAIN_CATEGORIES).filter(([k])=>tagAcceptsDirection(k,row.direction)).map(([k,label])=><option key={k} value={k}>{label}</option>)}</select></label>

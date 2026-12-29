@@ -1,3 +1,4 @@
+import {resolveSpendingChannel} from '../channels/resolve';
 import {kindCategory,normalizeNarration,tagAcceptsDirection} from './constants';
 const legacyNames:Record<string,string>={TAX:'Tax',CARD_PAYMENT:'Card bills',LOAN_PRINCIPAL:'Loan repayments'};
 export function protectedCategory(row:any):string|null {
@@ -31,7 +32,7 @@ export function resolveTag(row:any,rules:any[]) {
 }
 export function applyResolvedTags(rows:any[],rules:any[]) {
  const sorted=orderedRules(rules);
- return rows.map(row=>({...row,effectiveTag:resolveTag(row,sorted)}));
+ return rows.map(row=>{const effectiveTag=resolveTag(row,sorted);return {...row,effectiveTag,effectiveChannel:resolveSpendingChannel({...row,effectiveTag})};});
 }
 // Cash outflows, rather than itemized consumption. Card bills and loan payments are included once.
 export function cashSpending(row:any) {

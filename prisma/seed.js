@@ -120,6 +120,35 @@ async function seed(){
    if(month%3===0)await entry(main.id,date(month,28),750+month*30,'CREDIT','Dividend from Demo Shares','INCOME','Dividends');
    if(month%6===2)await entry(bills.id,date(month,25),5000,'CREDIT','Freelance project receipt','INCOME','Freelance and consulting');
    if(month>=15)await entry(bills.id,date(month,13),429,'DEBIT','Unmarked new merchant to classify');
+   // Explicit channel markers are bank-narration fixtures; corrections remain user-owned metadata.
+   await entry(main.id,date(month,5),620+(month%4)*85,'DEBIT','CHANNEL PRACTICE / UPI/P2M/demo-tiffin/meal','EXPENSE','Dining');
+   await entry(bills.id,date(month,8),1350+(month%5)*110,'DEBIT','CHANNEL PRACTICE / VPA/demo-fresh/groceries','EXPENSE','Groceries');
+   await entry(main.id,date(month,9),2100+(month%3)*250,'DEBIT','CHANNEL PRACTICE / NEFT/demo-learning/course','EXPENSE','Education');
+   await entry(bills.id,date(month,12),775+(month%4)*90,'DEBIT','CHANNEL PRACTICE / IMPS/demo-repairs/service','EXPENSE','Housing');
+   await entry(main.id,date(month,14),2400+(month%3)*350,'DEBIT','CHANNEL PRACTICE / ATM cash withdrawal for petty expenses','EXPENSE','Other spending');
+   await entry(bills.id,date(month,18),680+(month%4)*125,'DEBIT','CHANNEL PRACTICE / POS/demo-pharmacy/purchase','EXPENSE','Health',null,null,instruments.shopping.id);
+   if(month%3===0){
+    await entry(main.id,date(month,6),180,'CREDIT','CHANNEL PRACTICE / UPI/P2M/demo-tiffin/refund','REFUND','Dining');
+    await entry(main.id,date(month,10),450,'CREDIT','CHANNEL PRACTICE / NEFT/demo-learning/refund','REFUND','Education');
+    await entry(bills.id,date(month,19),230,'CREDIT','CHANNEL PRACTICE / POS/demo-pharmacy/refund','REFUND','Health',null,null,instruments.shopping.id);
+   }
+   if(month%4===1)await entry(main.id,date(month,15),600,'CREDIT','CHANNEL PRACTICE / ATM partial withdrawal reversal','REFUND','Other spending');
+   if(month>=15){
+    // Intentionally conflicting or incomplete narrations. Expected corrections are documented separately
+    // so the instruction text itself does not accidentally determine the detected channel.
+    await entry(main.id,date(month,20),410,'DEBIT','CHANNEL PRACTICE / REVIEW A / NEFT UPI Stationery merchant','EXPENSE','Shopping');
+    await entry(bills.id,date(month,21),1250,'DEBIT','CHANNEL PRACTICE / REVIEW B / POS tuition reference / net banking confirmed','EXPENSE','Education');
+    await entry(main.id,date(month,22),560,'DEBIT','CHANNEL PRACTICE / REVIEW C / NEFT ATM Cafe venue booking','EXPENSE','Entertainment');
+    await entry(bills.id,date(month,23),890,'DEBIT','CHANNEL PRACTICE / REVIEW D / NEFT Bookshop terminal receipt','EXPENSE','Shopping');
+    await entry(main.id,date(month,24),275,'DEBIT','CHANNEL PRACTICE / REVIEW E / Market receipt 77','EXPENSE','Groceries');
+    await entry(bills.id,date(month,25),345,'DEBIT','CHANNEL PRACTICE / REVIEW F / Merchant settlement reference K9','EXPENSE','Dining');
+   }
+   if(month%6===0){
+    const channelTransfer='demo-channel-transfer-'+iso(date(month));
+    await entry(main.id,date(month,26),1250,'DEBIT','CHANNEL PRACTICE / UPI own account transfer','TRANSFER',null,null,channelTransfer);
+    await entry(savings.id,date(month,26),1250,'CREDIT','CHANNEL PRACTICE / UPI own account receipt','TRANSFER',null,null,channelTransfer);
+    await entry(main.id,date(month,27),1500,'DEBIT','CHANNEL PRACTICE / NEFT additional equity investment','INVESTMENT','Stocks');
+   }
    if(month>=12)await entry(main.id,date(month,23),2500,'DEBIT','Education loan principal','LOAN_PRINCIPAL',null,'Demo Education Loan');
   }
   await entry(main.id,date(16,24),3000,'DEBIT','Advance tax payment','TAX',null,'Demo Tax');
@@ -128,7 +157,7 @@ async function seed(){
   await entry(main.id,date(17,9),2450,'DEBIT','Unrecognised merchant — review this row');
   await entry(main.id,date(17,16),1750,'CREDIT','Unexplained incoming payment — review this row');
   for(const row of bankRows){
-   if(row.paymentInstrumentId||row.direction!=='DEBIT'||row.transferGroup)continue;
+   if(row.notes.includes('CHANNEL PRACTICE')||row.paymentInstrumentId||row.direction!=='DEBIT'||row.transferGroup)continue;
    const label=flowLabels.get(row.importKey);
    if(label.category==='CARD_PAYMENT'&&row.notes==='DEMO · Card bill paid'&&row.timestamp.getUTCMonth()%5!==0)row.paymentInstrumentId=instruments.everydayCredit.id;
    else if(['EXPENSE'].includes(label.category)&&row.accountId===main.id)row.paymentInstrumentId=row.timestamp.getUTCDate()%2?instruments.daily.id:instruments.premium.id;
@@ -203,6 +232,6 @@ async function seed(){
   {filename:'DEMO tax and PF notes.pdf',kind:'TAX',lines:['FICTIONAL TAX AND PF NOTES','Additional advance tax paid: 3000','Opening PF: 60000','PF interest entered manually: 5300','These are illustrative supporting documents, not tax advice.']},
  ];
  for(const document of docs){const storedName=createHash('sha256').update('finance-demo-v1-'+userId+'-'+document.filename).digest('hex')+'.pdf';await writeFile(path.join(directory,storedName),pdf(document.lines),{mode:0o600});const old=await prisma.auditDocument.findFirst({where:{userId,filename:document.filename}});const values={storedName,mimeType:'application/pdf',size:pdf(document.lines).length,kind:document.kind,note:'Fictional sample, generated by the demo seed.',jobId:document.kind==='SALARY'?result.currentJobId:null};if(old)await prisma.auditDocument.update({where:{id:old.id},data:values});else await prisma.auditDocument.create({data:{userId,filename:document.filename,...values}});}
- console.log(`Demo workspace ready with ${result.count} fictional bank entries, 18 months of patterns, investments, goals, EMIs, audit records and practice PDFs. Existing personal/business workspaces were preserved.`);
+ console.log(`Demo workspace ready with ${result.count} fictional bank entries, 18 months of patterns, channel/refund/correction examples, investments, goals, EMIs, audit records and practice PDFs. Existing personal/business workspaces were preserved.`);
 }
 seed().catch(error=>{console.error('Demo seed failed:',error.message);process.exitCode=1;}).finally(async()=>{await prisma.$disconnect();await pool.end();});

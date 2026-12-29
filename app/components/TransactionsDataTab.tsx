@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { GridColDef } from '@mui/x-data-grid';
 import { Transaction } from '../types';
 import TagPicker from './TagPicker';
+import StatementSourceLink from './StatementSourceLink';
 import StatementImportModal from './StatementImportModal';
 import SearchableDataGrid from './SearchableDataGrid';
 
@@ -41,7 +42,7 @@ export default function TransactionsTab({ transactions, onRefresh }: { transacti
   const rows = useMemo(() => (view === 'legacy' ? legacy : transactions).map((t: any) => ({ ...t, id:t.txn_id, date:t.txn_ts, description:t.notes||t.merchant, account:t.account ? `${t.account.bank} — ${t.account.product_name}` : `Account #${t.account_id}`, direction:t.direction, amount:Number(t.amount), tagName:t.tagName, source:t.source })), [view, legacy, transactions]);
   const columns: GridColDef[] = [
     {field:'date', headerName:'Date', width:120, valueFormatter:(v:string)=>new Date(v).toLocaleDateString()},
-    {field:'description',headerName:'Bank narration',flex:2,minWidth:200},
+    {field:'description',headerName:'Bank narration',flex:2,minWidth:200,renderCell:params=><div className="truncate"><span>{params.row.description}</span><StatementSourceLink id={params.row.source_statement_id}/></div>},
     {field:'account',headerName:'Account',flex:1,minWidth:180},
     {field:'direction',headerName:'Direction',width:110},
     {field:'amount',headerName:'Amount (INR)',type:'number',width:140,valueFormatter:(v:number)=>Number(v).toLocaleString()},

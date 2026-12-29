@@ -19,7 +19,7 @@ export async function importStatement(db: any, body: any) {
       const timestamp = validDate(row.txnDate), amount = positiveMoney(String(debit > 0 ? row.debit : row.credit));
       const direction = debit > 0 ? 'DEBIT' : 'CREDIT', description = row.description ?? '';
       const key = calculateTxnId({ date: timestamp, direction, amount: amount.toString(), description });
-      return { accountId: id, timestamp, amount, direction, status: 'POSTED', notes: description, referenceId: key, importKey: key, source: 'BANK_STATEMENT' };
+      return { accountId: id, timestamp, amount, direction, status: 'POSTED', notes: description, referenceId: key, importKey: key, source: 'BANK_STATEMENT', sourceStatementId: row.sourceStatementId || null };
     });
     const existing = await tx.transaction.findMany({ where: { accountId: id, source: 'BANK_STATEMENT' } });
     const seen = new Set(existing.map((r: any) => r.importKey));
@@ -28,6 +28,11 @@ export async function importStatement(db: any, body: any) {
     const keys = fresh.map((r: any) => r.importKey);
     await tx.transaction.updateMany({ where: { accountId: id, source: 'LEGACY', importKey: { in: keys } }, data: { importKey: null } });
     const result = fresh.length ? await tx.transaction.createMany({ data: fresh, skipDuplicates: true }) : { count: 0 };
+    // A later retained upload can supply the first original-file link for an existing entry.
+    const sources = new Map<string, string[]>();
+    for(const row of rows)if(row.sourceStatementId){const keys=sources.get(row.sourceStatementId)||[];keys.push(row.importKey);sources.set(row.sourceStatementId,keys);}
+    for(const [sourceStatementId,importKeys] of sources)await tx.transaction.updateMany({where:{accountId:id,source:'BANK_STATEMENT',sourceStatementId:null,importKey:{in:importKeys}},data:{sourceStatementId}});
+
     const matchedTransfers = await matchBankTransfers(tx, account.userId);
     return { success: true, count: result.count, skipped: rows.length - result.count, matchedTransfers };
   }, { timeout: 30000 });

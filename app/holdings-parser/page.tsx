@@ -3,6 +3,8 @@
 import { workspaceFetch } from '@/lib/workspaces/client';
 
 import Link from 'next/link';
+import StatementArchiveOptions,{emptyArchiveChoice} from '../components/StatementArchiveOptions';
+import StatementViewer from '../components/StatementViewer';
 import { useEffect, useState } from 'react';
 import { apiClient } from '../lib/api';
 import { FinancialAccount } from '../types';
@@ -28,6 +30,9 @@ type HoldingsReport = {
 };
 
 export default function HoldingsParserPage() {
+  const [archive,setArchive]=useState(emptyArchiveChoice);
+  const [savedStatement,setSavedStatement]=useState<any>(null);
+  const [viewOriginal,setViewOriginal]=useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [report, setReport] = useState<HoldingsReport | null>(null);
   const [accounts, setAccounts] = useState<FinancialAccount[]>([]);
@@ -53,17 +58,20 @@ export default function HoldingsParserPage() {
       setError('Choose a holdings PDF first.');
       return;
     }
+    setSavedStatement(null);
     setLoading(true);
     setError(null);
     setMessage(null);
     try {
       const formData = new FormData();
       formData.append('file', file);
+      formData.append('saveOriginal',String(archive.saveOriginal));formData.append('accountId',targetAccountId);formData.append('name',archive.name);formData.append('periodStart',archive.periodStart);formData.append('periodEnd',archive.periodEnd);
       const response = await workspaceFetch('/api/holdings-parser/upload', {
         method: 'POST',
         body: formData,
       });
       const data = await response.json();
+      if(data.statement)setSavedStatement(data.statement);
       if (!response.ok) throw new Error(data.error || 'Failed to parse PDF');
       setReport(data);
       setMessage(`Parsed ${data.holdings?.length ?? 0} holding(s).`);
@@ -119,6 +127,7 @@ export default function HoldingsParserPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
+      {viewOriginal&&savedStatement&&<StatementViewer id={savedStatement.id} onClose={()=>setViewOriginal(false)}/>}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -163,6 +172,8 @@ export default function HoldingsParserPage() {
             </button>
           </div>
 
+          <StatementArchiveOptions value={archive} onChange={setArchive} filename={file?.name}/>
+          {savedStatement&&<div className="flex flex-wrap items-center gap-3 rounded border border-green-200 bg-green-50 p-3 text-sm text-gray-900"><span>Original saved as <b>{savedStatement.name}</b>.</span><button onClick={()=>setViewOriginal(true)} className="text-blue-700 underline">View original</button><Link href="/?tab=statements" className="text-blue-700 underline">Statements library</Link></div>}
           {error && (
             <div className="p-3 bg-red-100 border border-red-400 text-red-700 rounded text-sm">{error}</div>
           )}

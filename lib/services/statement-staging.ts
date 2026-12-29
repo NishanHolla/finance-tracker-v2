@@ -27,8 +27,10 @@ export async function stageStatement(db: any, body: any) {
     const account = accounts[0];
     await tx.$queryRaw`SELECT id FROM public.financial_accounts WHERE "userId" = ${account.userId} ORDER BY id FOR UPDATE`;
     const accountName = account.nickname || account.product.name;
+    const sourceStatementId=body.sourceStatementId||null;
+    if(sourceStatementId){const source=await tx.uploadedStatement.findUnique({where:{id:sourceStatementId}});if(!source||source.status!=='READY'||source.kind!=='BANK'||(source.accountId&&source.accountId!==account.id))throw new InputError('Select the original statement for this bank account.',400);}
     // Staging preserves reviewed source rows. Final ledger import enforces per-account deduplication.
-    const saved = await tx.statementTransaction.createManyAndReturn({ data: rows.map((row: any) => ({ ...row, userId: account.userId, accountName, accountId: account.id })), select: { id: true } });
+    const saved = await tx.statementTransaction.createManyAndReturn({ data: rows.map((row: any) => ({ ...row, userId: account.userId, accountName, accountId: account.id, sourceStatementId })), select: { id: true } });
     if (body.importNow) {
       const result = await importStatement({ $transaction: async (run: any) => run(tx) }, { target_account_id: account.id, transactions: saved.map((row: any) => ({ statement_id: row.id })) });
       return { ...result, message: `Imported ${result.count} rows; skipped ${result.skipped} duplicates. Matched ${result.matchedTransfers} own-account transfers.` };

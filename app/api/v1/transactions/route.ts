@@ -8,6 +8,7 @@ const mapTransaction = (transaction: any) => ({
   txn_id: transaction.id,
   ...transaction.effectiveTag,
   source: transaction.source,
+  source_statement_id:transaction.sourceStatementId,
   status: transaction.status,
   currency: transaction.currency,
   transfer_group: transaction.transferGroup,

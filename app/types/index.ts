@@ -71,6 +71,7 @@ export interface FinancialAccount {
 }
 
 export interface Transaction {
+  source_statement_id?: string | null;
   category?: string;
   spendingCategory?: string | null;
   tagId?: number | null;

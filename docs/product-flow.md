@@ -33,7 +33,7 @@ Accounts, Transactions, Insights and Audit answer different questions: what exis
 
 ## Remaining gaps
 
-- Statement batches need explicit period, file provenance, opening/closing balances and a reconciliation result. This is necessary before labelling any historical period complete.
+- Original PDFs and optional manually entered periods can now be retained in Statements, with provenance links on reviewed/imported rows. Statement batches still need verified opening/closing balances and a reconciliation result before any historical period can be labelled complete.
 - Opening balances need an explicit effective-date rule, especially for accounts entered long after they were opened.
 - Historical investment/net-worth charts require dated holdings/price and liability snapshots. Current values cannot be backfilled into history honestly.
 - Bank-only ingestion cannot identify the detail of cash purchases or individual card purchases. Those remain missing evidence, not inferred transactions.

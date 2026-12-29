@@ -98,3 +98,17 @@ Open **Tags & rules**, or click the tag beside an entry in Transactions, Insight
 Cash-spending charts now include **Unmarked spending**: all bank debits except savings, investments, matched own-account transfers and explicit exclusions, less tagged refunds. Card payments, tax and loan repayments are named parts of this total, not extra amounts added again. Unknown incoming credits remain separate. Use the Unmarked spending filter in Insights to work through unexplained outflows.
 
 Run `npm run db:generate` and `npm run db:migrate` after updating. `npm run db:seed` also adds fictional narration rules and individual exceptions to Demo. Restart an already-running development server after generating the updated client. See [tagging rules and accounting semantics](docs/tagging.md).
+
+## Original PDFs in private object storage
+
+The **Statements** library stores original bank/holdings PDFs in a private Supabase Storage bucket, with a separate `uploaded_statements` metadata table for names, ownership, accounts, periods and upload status. Files can be renamed, viewed as-is and downloaded. Viewing uses short-lived private links; display-name changes do not change the PDF bytes.
+
+Add `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and optionally `SUPABASE_STATEMENTS_BUCKET` to the server `.env`, then run `npm run storage:setup` to create the private bucket. Restart the app after changing environment settings. [Full setup and data-flow instructions](docs/statement-storage.md).
+
+Enable **Keep the original PDF** on an upload screen to retain it while parsing, or upload it directly to Statements without importing data. The option is off by default. Retained bank originals link to reviewed rows and imported transactions. PDFs uploaded before retention was added are not recoverable from parsed rows; local audit attachments remain local unless you explicitly upload them.
+
+### Connection diagnostics
+
+Run `npm run doctor` to check PostgreSQL connectivity, required tables, applied migrations, and the configured Supabase Storage API or S3 connection. It loads root development `.env` files with Next.js precedence, reports each check separately, and exits with a nonzero status on failure. It never prints credentials, uploads files, creates buckets, or changes database records. Storage is checked with metadata reads, not a test upload; write/download permissions are not exercised.
+
+To browse stored PDFs in Cyberduck, import the reusable [Supabase connection profile](docs/cyberduck/Supabase.cyberduckprofile) after replacing its project and region placeholders. Follow the [Cyberduck setup instructions](docs/statement-storage.md#browse-originals-with-cyberduck). Keep personalized profiles and credentials outside the repository.

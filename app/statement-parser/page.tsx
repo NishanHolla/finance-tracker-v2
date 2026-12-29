@@ -3,6 +3,8 @@
 import { workspaceFetch } from '@/lib/workspaces/client';
 
 import Link from 'next/link';
+import StatementArchiveOptions,{emptyArchiveChoice} from '../components/StatementArchiveOptions';
+import StatementViewer from '../components/StatementViewer';
 import { useEffect, useMemo, useState } from 'react';
 import { apiClient } from '../lib/api';
 import { FinancialAccount } from '../types';
@@ -28,6 +30,9 @@ function accountLabel(account: FinancialAccount) {
 }
 
 export default function StatementParserPage() {
+  const [archive,setArchive]=useState(emptyArchiveChoice);
+  const [savedStatement,setSavedStatement]=useState<any>(null);
+  const [viewOriginal,setViewOriginal]=useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [rows, setRows] = useState<StatementRow[]>([]);
   const [accounts, setAccounts] = useState<FinancialAccount[]>([]);
@@ -72,6 +77,7 @@ export default function StatementParserPage() {
 
     setLoading(true);
     setRows([]);
+    setSavedStatement(null);
     setError(null);
     setMessage(null);
 
@@ -79,20 +85,23 @@ export default function StatementParserPage() {
       const formData = new FormData();
       formData.append('file', file);
       formData.append('accountId', String(selectedAccountId));
+      formData.append('saveOriginal',String(archive.saveOriginal));
+      formData.append('name',archive.name);formData.append('periodStart',archive.periodStart);formData.append('periodEnd',archive.periodEnd);
 
       const response = await workspaceFetch(`${API_BASE}/upload`, {
         method: 'POST',
         body: formData,
       });
       const data = await response.json();
+      if(data.statement)setSavedStatement(data.statement);
 
       if (!response.ok) {
         throw new Error(data.error || 'Failed to parse PDF');
       }
 
-      setRows(data);
+      setRows(Array.isArray(data)?data:data.rows);
       await loadAccounts();
-      setMessage(`Parsed ${data.length} transaction(s). Review the amounts and debit/credit direction, then stage the reviewed rows.`);
+      setMessage(`Parsed ${(Array.isArray(data)?data:data.rows).length} transaction(s). Review the amounts and debit/credit direction, then import.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to parse PDF');
     } finally {
@@ -159,7 +168,7 @@ export default function StatementParserPage() {
       const response = await workspaceFetch(`${API_BASE}/ingest`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rows, accountName, accountId: selectedAccountId, importNow: true }),
+        body: JSON.stringify({ rows, accountName, accountId: selectedAccountId, sourceStatementId:savedStatement?.id||null, importNow: true }),
       });
       const data = await response.json();
 
@@ -181,6 +190,7 @@ export default function StatementParserPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
+      {viewOriginal&&savedStatement&&<StatementViewer id={savedStatement.id} onClose={()=>setViewOriginal(false)}/>}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -209,7 +219,7 @@ export default function StatementParserPage() {
                 id="statement-file"
                 type="file"
                 accept="application/pdf,.pdf"
-                onChange={(event) => { setRows([]); setFile(event.target.files?.[0] ?? null); }}
+                onChange={(event) => { setRows([]); setSavedStatement(null); setFile(event.target.files?.[0] ?? null); }}
                 className="block w-full text-sm text-gray-700"
               />
             </div>
@@ -231,7 +241,7 @@ export default function StatementParserPage() {
               <select
                 id="account-select"
                 value={selectedAccountId}
-                onChange={(event) => { setRows([]); setSelectedAccountId(event.target.value ? Number(event.target.value) : ''); }}
+                onChange={(event) => { setRows([]); setSavedStatement(null); setSelectedAccountId(event.target.value ? Number(event.target.value) : ''); }}
                 className="w-full min-w-[280px] rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 bg-white"
                 required
               >
@@ -257,6 +267,8 @@ export default function StatementParserPage() {
             </button>
           </div>
 
+          <StatementArchiveOptions value={archive} onChange={setArchive} filename={file?.name}/>
+          {savedStatement&&<div className="flex flex-wrap items-center gap-3 rounded border border-green-200 bg-green-50 p-3 text-sm text-gray-900"><span>Original saved as <b>{savedStatement.name}</b>.</span><button onClick={()=>setViewOriginal(true)} className="text-blue-700 underline">View original</button><Link href="/?tab=statements" className="text-blue-700 underline">Statements library</Link></div>}
           {error && (
             <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               {error}

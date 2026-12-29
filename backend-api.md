@@ -42,3 +42,15 @@ Financial requests must include `x-finance-workspace: WORKSPACE_ID`; missing or 
 - `clear` creates an explicit unmarked exception; `inherit` removes the exception so narration rules/earlier classifications apply again.
 
 All endpoints require `x-finance-workspace`. Financial amounts and bank narrations are immutable; tagging only changes their interpretation. See `docs/tagging.md` for precedence and chart arithmetic.
+
+### Original statement library
+
+- `GET /api/v1/statements` lists workspace-owned metadata; `?configuration=1` returns storage configuration status without returning secrets.
+- `POST /api/v1/statements` accepts multipart `file`, `kind` (`BANK` or `HOLDINGS`), optional `accountId`, editable `name`, `periodStart`, `periodEnd`. This archives a PDF only; it does not post financial entries.
+- `GET /api/v1/statements/[id]` reads one metadata record.
+- `PATCH /api/v1/statements/[id]` changes the display `name`/period without moving or editing the original object.
+- `GET /api/v1/statements/[id]/access` returns a five-minute private viewing link; `?download=1` issues a named download link.
+- Bank and holdings parser multipart requests accept `saveOriginal=true`, `name`, `periodStart`, `periodEnd`. Parser responses include saved `statement` metadata when retention is selected. Bank parsing returns `{rows, statement?, reused?}`.
+- Reviewed bank ingestion can carry `sourceStatementId`. The server verifies the retained original belongs to the workspace and bank account before linking source rows.
+
+All operations require `x-finance-workspace`. Storage keys stay server-side. Private-bucket objects are not exposed through permanent public URLs. See `docs/statement-storage.md`.

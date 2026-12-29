@@ -74,6 +74,7 @@ model User {
   merchants Merchant[]
   financeTags Tag[]
   narrationRules NarrationTagRule[]
+  uploadedStatements UploadedStatement[]
 
   // Relations
   accounts  FinancialAccount[] @relation("UserAccounts")
@@ -149,6 +150,7 @@ model FinancialAccount {
   emis             Emi[]           @relation("AccountEmis")
   goals            Goal[]          @relation("AccountGoals")
   holdings         Holding[]       @relation("AccountHoldings")
+  uploadedStatements UploadedStatement[]
 
   @@index([userId])
   @@index([productId])
@@ -203,6 +205,8 @@ model Transaction {
   importKey   String?
   auditLabel  AuditTransactionLabel?
   tagSelection TransactionTagSelection?
+  sourceStatementId String?
+  sourceStatement UploadedStatement? @relation(fields: [sourceStatementId], references: [id], onDelete: SetNull)
   createdAt   DateTime             @default(now())
 
   // Relations
@@ -211,6 +215,7 @@ model Transaction {
   tags        TransactionTag[] @relation("TransactionTags")
 
   @@unique([accountId, importKey])
+  @@index([sourceStatementId])
   @@index([source, transferGroup])
   @@index([timestamp])
   @@index([accountId])
@@ -374,10 +379,13 @@ model StatementTransaction {
   accountName String?  @map("account_name")
   accountId   Int?     @map("account_id")
   tag         String?
+  sourceStatementId String?
+  sourceStatement UploadedStatement? @relation(fields: [sourceStatementId], references: [id], onDelete: SetNull)
 
   @@map("transactions")
   @@schema("statements")
   @@index([userId])
+  @@index([sourceStatementId])
 }
 
 
@@ -535,5 +543,38 @@ model NarrationTagRule {
   @@index([userId, enabled])
   @@index([tagId])
   @@map("narration_tag_rules")
+  @@schema("public")
+}
+
+
+// Original PDF bytes live in private object storage; this table records ownership and provenance.
+model UploadedStatement {
+  id String @id @default(uuid())
+  userId Int
+  accountId Int?
+  name String
+  originalFilename String
+  kind String
+  bucket String
+  objectKey String @unique
+  storageOrigin String
+  mimeType String @default("application/pdf")
+  size Int
+  sha256 String
+  dedupeKey String @unique
+  status String @default("PENDING")
+  periodStart DateTime?
+  periodEnd DateTime?
+  lastError String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user User @relation(fields: [userId], references: [id])
+  account FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  statementRows StatementTransaction[]
+  transactions Transaction[]
+  @@index([userId, createdAt])
+  @@index([accountId])
+  @@index([userId, sha256])
+  @@map("uploaded_statements")
   @@schema("public")
 }

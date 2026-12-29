@@ -47,3 +47,27 @@ The implemented charts therefore show recorded bank cash and classified flows, w
 Transactions, Insights and Audit share the same tag picker. One primary financial tag defines the meaning of an entry. A saved contains-phrase narration rule applies to matching historical and future transactions in its workspace; individual selections or explicit unmarked exceptions win over rules. Longer phrases win over broader phrases. Own-account transfers retain their protected financial meaning.
 
 Cash-spending charts include unmarked debits rather than hiding them. Savings, investments and own-account transfers are excluded; tagged refunds reduce spending. Card bills, tax and repayments are named parts of cash spending, not extra amounts added to it again. The independent wealth audit continues to distinguish debt principal from consumption. See [the full tagging design](tagging.md).
+
+## Supported region
+
+India is the active region across workspaces. The shared header shows India with INR; USA, UK and Singapore are disabled Coming soon entries. Region selection does not convert existing balances or alter data. The tax page is explicitly scoped to India, Indian financial years and old/new regime selection; it remains a manual estimator requiring verified brackets. Statutory year-specific calculations are not implied by the region selector.
+
+## Payment instruments and activity distributions
+
+Financial accounts continue to own balances and statement transactions. Payment instruments are separate card records: multiple debit cards may link to the same bank account, while credit cards link to credit-card accounts. Each card stores its name, optional last four digits and network, active status, manually verified benefits and notes. No balances are duplicated, and full card numbers or credentials are not stored.
+
+Classify bill payments as Spending → Card bills. Reopen an entry's tag editor to link the receiving credit card. Other outgoing payments may link to a debit card on that transaction's bank account. These per-transaction links are independent of financial tags and narration rules; narration rules do not infer which card was used. Closed instruments remain selectable for historical attribution. Existing credit-card accounts require adding a card instrument to appear in instrument distributions; no personal card details are guessed.
+
+Insights shows activity by account (entry count or gross credits plus debits), bill amounts by paying bank, and bill amounts/counts by receiving credit card, with an Unassigned card bucket. Activity volume includes transfers and is not spending. Bank statements remain the financial source; itemized card purchases and current issuer benefit terms are not inferred.
+
+## Browser chart cache
+
+Insights payloads use AES-256-GCM encryption through Web Crypto with a fresh random IV per write and authenticated cache-key, release and timestamp metadata. The non-extractable key is stored as a CryptoKey in IndexedDB on this browser. This protects against casual plaintext inspection of cached payloads; it does not protect against code running on the same origin, a compromised browser/profile or an attacker with access to both the browser data and key. Cache metadata (workspace/filter keys, timestamps and release identifiers) is not encrypted.
+
+The Next.js configuration fingerprints application/library sources, package/config files and database identity (without passwords). A changed fingerprint clears old cached payloads and keys on the next app load; a schema-version upgrade also removes previous plaintext responses. Older running tabs cannot reinstate their cache after a newer generation activates. Production updates require rebuilding/reloading; development source changes require restarting the dev server to recompute the release fingerprint. Cache expiration remains three days. Refresh bypasses cached data. Browser storage or encryption failures fall back to server reads rather than plaintext persistence.
+
+## Demo chart scenarios
+
+The idempotent seed populates only the reserved fictional Demo workspace. It includes three active bank accounts with observed activity plus an import-practice account, two fictional providers, four debit instruments (two on the same bank account), and three credit instruments including a closed historical card. Recurring bank narrations demonstrate separate paying-bank and receiving-card distributions, partial payments and unassigned bills. Purchases use different debit instruments while remaining in their spending subcategories. Benefits are explicitly fictional.
+
+The 18-month activity includes a salary rise, irregular bonus/dividends/freelance credits, household spending, entertainment, seasonal travel, refunds, mutual-fund/gold contributions, emergency savings, own-account transfers and unmarked entries. Pending and legacy examples stay outside verified posted-bank charts. Refresh Insights after running `npm run db:seed` because seeding occurs outside the browser's cache-invalidation path. No financial statement files are automatically uploaded to cloud storage by the seed.

@@ -19,6 +19,7 @@ export function resolveTag(row:any,rules:any[]) {
  const tag=selection?.tag||rule?.tag||null;
  const source=selection?(tag?'TRANSACTION':'UNMARKED_EXCEPTION'):rule?'NARRATION':row.auditLabel?.category&&row.auditLabel.category!=='UNCLASSIFIED'?'LEGACY':'UNMARKED';
  let category=selection&&!tag?'UNCLASSIFIED':tag?kindCategory(tag.kind,row.direction):row.auditLabel?.category||'UNCLASSIFIED';
+ if(tag?.kind==='SPENDING'&&row.direction==='DEBIT'){category=({Tax:'TAX','Card bills':'CARD_PAYMENT','Loan repayments':'LOAN_PRINCIPAL'} as Record<string,string>)[tag.name]||category;}
  if(protectedFlow)category=protectedFlow;
  const legacyName=selection&&!tag?null:row.auditLabel?.spendingCategory||legacyNames[category]||row.merchant?.category?.name||null;
  const tagName=tag?.name||(!tag&&source==='LEGACY'?legacyName:null);

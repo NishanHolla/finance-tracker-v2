@@ -34,6 +34,7 @@ export async function importStatement(db: any, body: any) {
     for(const [sourceStatementId,importKeys] of sources)await tx.transaction.updateMany({where:{accountId:id,source:'BANK_STATEMENT',sourceStatementId:null,importKey:{in:importKeys}},data:{sourceStatementId}});
 
     const matchedTransfers = await matchBankTransfers(tx, account.userId);
-    return { success: true, count: result.count, skipped: rows.length - result.count, matchedTransfers };
+    const importedRows=await tx.transaction.findMany({where:{accountId:id,source:'BANK_STATEMENT',importKey:{in:rows.map((r:any)=>r.importKey)}},select:{id:true}});
+    return { transactionIds:importedRows.map((r:any)=>r.id), success: true, count: result.count, skipped: rows.length - result.count, matchedTransfers };
   }, { timeout: 30000 });
 }

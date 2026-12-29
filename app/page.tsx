@@ -14,11 +14,13 @@ import EmisTab from './components/EmisTab';
 import GoalsTab from './components/GoalsTab';
 import GoldRateSettings from './components/GoldRateSettings';
 import AuditTab from './components/AuditTab';
+import TaxTab from './components/TaxTab';
 import InsightsTab from './components/InsightsTab';
 import TagsTab from './components/TagsTab';
 import StatementsTab from './components/StatementsTab';
 
 type TabId =
+  | 'tax'
   | 'statements'
   | 'tags'
   | 'insights'
@@ -33,6 +35,7 @@ type TabId =
   | 'audit';
 
 const VALID_TABS: TabId[] = [
+  'tax',
   'statements',
   'tags',
   'insights',
@@ -139,9 +142,10 @@ function DashboardInner() {
   };
 
   const walletCount = accounts.filter((a) => a.account_type === 'WALLET').length;
-  const selfLoading = activeTab === 'statements' || activeTab === 'tags' || activeTab === 'insights' || activeTab === 'emis' || activeTab === 'goals' || activeTab === 'audit';
+  const selfLoading = activeTab === 'tax' || activeTab === 'statements' || activeTab === 'tags' || activeTab === 'insights' || activeTab === 'emis' || activeTab === 'goals' || activeTab === 'audit';
 
   const navItems: { id: TabId; label: string; count?: number }[] = [
+    {id:'tax',label:'Tax estimator'},
     {id:'insights',label:'Insights'}, {id:'instruments',label:'Accounts'},
     {id:'transactions',label:'Transactions'}, {id:'statements',label:'Statements'}, {id:'tags',label:'Tags & rules'}, {id:'balances',label:'Balances'},
     {id:'holdings',label:'Holdings'}, {id:'audit',label:'Audit tracker'},
@@ -207,6 +211,7 @@ function DashboardInner() {
               </div>
             ) : (
               <>
+                {activeTab === 'tax' && <TaxTab />}
                 {activeTab === 'insights' && <InsightsTab />}
                 {activeTab === 'tags' && <TagsTab />}
                 {activeTab === 'statements' && <StatementsTab />}

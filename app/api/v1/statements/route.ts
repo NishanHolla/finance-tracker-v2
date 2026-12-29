@@ -1,3 +1,4 @@
+import {DOCUMENT_TYPES} from '@/lib/storage/document-types';
 import {NextResponse} from 'next/server';
 import {withWorkspace} from '@/lib/workspaces/server';
 import {archiveStatement,publicStatement} from '@/lib/services/statement-library';
@@ -8,7 +9,7 @@ export const GET=withWorkspace(async(request,_context,{prisma})=>{
  const p=new URL(request.url).searchParams;
  if(p.get('configuration')==='1')return NextResponse.json({storage:statementStorageStatus()},{headers:{'Cache-Control':'no-store'}});
 const kind=p.get('kind'),accountId=p.get('accountId'),query=p.get('q')?.trim().slice(0,150);
- const rows=await prisma.uploadedStatement.findMany({where:{...(kind&&['BANK','HOLDINGS'].includes(kind)?{kind}:{}),...(accountId?{accountId:Number(accountId)}:{}),...(query?{OR:[{name:{contains:query,mode:'insensitive'}},{originalFilename:{contains:query,mode:'insensitive'}}]}:{})},include:{account:{include:{product:true}},_count:{select:{statementRows:true,transactions:true}}},orderBy:{createdAt:'desc'}});
+ const rows=await prisma.uploadedStatement.findMany({where:{...(kind&&Object.hasOwn(DOCUMENT_TYPES,kind)?{kind}:{}),...(accountId?{accountId:Number(accountId)}:{}),...(query?{OR:[{name:{contains:query,mode:'insensitive'}},{originalFilename:{contains:query,mode:'insensitive'}}]}:{})},include:{account:{include:{product:true}},_count:{select:{statementRows:true,transactions:true}}},orderBy:{createdAt:'desc'}});
  return NextResponse.json({statements:rows.map(publicStatement),storage:statementStorageStatus()},{headers:{'Cache-Control':'no-store'}});
 });
 export const POST=withWorkspace(async(request,_context,{id,prisma})=>{

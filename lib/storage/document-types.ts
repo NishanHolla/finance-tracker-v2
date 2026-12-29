@@ -1,0 +1,3 @@
+export const DOCUMENT_TYPES={
+ BANK:'Bank statement',HOLDINGS:'Holdings report',TAX_RETURN:'Tax return / acknowledgement',FORM_16:'Form 16 / salary tax certificate',TAX_STATEMENT:'AIS / TIS / Form 26AS',TAX_PAYMENT:'Tax challan / payment receipt',PAYSLIP:'Payslip / employment record',CAPITAL_GAINS:'Capital gains / broker tax report',INVESTMENT_PROOF:'Investment / deduction proof',PROVIDENT_FUND:'Provident fund / pension statement',PROPERTY:'Property / rental / sale document',INSURANCE:'Insurance policy / premium receipt',LOAN:'Loan / interest certificate',BUSINESS:'Business invoice / expense record',DONATION:'Donation receipt',OTHER:'Other supporting document',
+} as const;

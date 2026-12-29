@@ -6,6 +6,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 const mapTransaction = (transaction: any) => ({
   txn_id: transaction.id,
+  paymentInstrumentId:transaction.paymentInstrumentId,
+  paymentInstrument:transaction.paymentInstrument,
   ...transaction.effectiveTag,
   source: transaction.source,
   source_statement_id:transaction.sourceStatementId,
@@ -63,7 +65,7 @@ export const GET = withWorkspace(async (request: NextRequest, _routeContext: any
     orderBy: { timestamp: "desc" },
     take: limit,
     skip: offset,
-    include: { account: { include: { product: { include: { bank: true } } } }, merchant: {include:{category:true}}, auditLabel:true, tagSelection:{include:{tag:true}} },
+    include: { paymentInstrument:true, account: { include: { product: { include: { bank: true } } } }, merchant: {include:{category:true}}, auditLabel:true, tagSelection:{include:{tag:true}} },
   });
 
   return NextResponse.json({

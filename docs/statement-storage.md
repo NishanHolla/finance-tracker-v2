@@ -80,3 +80,9 @@ Supabase requires a custom connection profile; it is not a built-in Cyberduck op
 The committed profile contains placeholders and no credentials. Keep the bucket private. Files uploaded directly through Cyberduck do not create application library records; use the app to archive statements. Renaming or deleting object keys in Cyberduck can break existing statement links.
 
 Reference: [Supabase Cyberduck setup](https://supabase.com/partners/catalog/cyberduck).
+
+## Supporting documents and taxes
+
+The library also archives tax returns/acknowledgements, Form 16, AIS/TIS/26AS, challans, payslips, capital-gains reports, investment/deduction proofs, PF/pension statements, property/rental/sale records, insurance receipts, loan-interest certificates, business invoices, donation receipts and other supporting PDFs. These belong to the workspace without an account assignment. PDF-only and 10 MB limits remain. Credit-card statement imports remain disabled. Supporting uploads are not parsed and do not create financial transactions or change tax inputs.
+
+Apply migrations before uploading supporting document types. The Tax estimator currently provides manual marginal brackets, deductions, special-rate income, levies and paid-tax arithmetic. It does not automatically apply statutory jurisdiction-specific rules. Its inputs are not persisted and documents are not automatically read into it.

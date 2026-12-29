@@ -44,3 +44,15 @@ Tags are workspace-owned records. NarrationTagRule stores phrase, normalized phr
 Rules are resolved from the database for all transaction, Insights and Audit reads, including transactions imported later. Derived rule assignments are not copied into individual overrides: otherwise an old match would incorrectly block rule edits. One primary financial tag prevents contradictory financial meanings and double counting; generic free-form secondary labels can be added separately if needed.
 
 Default tag templates are created once per workspace. Deleting a default tag does not cause it to reappear on every refresh. Tags & rules provides management, match counts, previews and enable/disable controls. No real employer narration is preconfigured in personal workspaces. The seed illustrates the feature only inside Demo, with fictional salary/stock/dining/savings rules and transaction exceptions.
+
+## Fixed categories and subcategories
+
+New classifications use one of Income, Spending, Savings, Investments, or Transfers, with a fixed subcategory catalogue. Each transaction retains one primary classification; individual choices override narration rules. Custom catalogue create/edit/delete endpoints now reject changes. Existing custom selections and rules remain intact for review rather than being silently reassigned. Reclassify their transactions or narration rules using the current catalogue. Fixed defaults are filled idempotently for existing workspaces.
+
+Investment purchases also contribute to the savings chart line. Savings/investment credits are withdrawals or redemptions rather than income. Spending credits represent refunds. Asset-sale income subcategories record proceeds, not taxable gains; use tax documents to determine cost basis and taxable profit. Transfers, loan receipts and recoveries are outside earned income and spending. Each category has an Other option; the catalogue is intentionally finite rather than exhaustive free text.
+
+## Import suggestions
+
+After a bank statement import, a review dialog groups unclassified entries by suggested narration phrase and direction. Built-in literal keyword patterns cover payroll/stipends, dividends/interest, common food, grocery, transport, utility and subscription merchants, and selected investment providers. These are suggestions only. Ambiguous or unknown narrations can be assigned manually in the same dialog.
+
+Confirm a fixed subcategory for the displayed entries, or edit the phrase, preview workspace-wide historical matches, and save a narration rule for future imports. Individual choices, existing rules, legacy classifications, explicit unmarked exceptions and protected transfers are not replaced by default suggestions. Group-only confirmation is atomic. Skipping does not change the ledger; reopen suggestions from the import page while that import remains in view. Re-imported duplicates are eligible for review if they remain unclassified. No statement text is sent to an external classification service.

@@ -1,11 +1,12 @@
 import {accountId,InputError} from '../services/ledger-movements';
-import {DEFAULT_TAGS,TAG_KINDS,normalizeNarration,tagAcceptsDirection} from './constants';
+import {DEFAULT_TAGS,TAG_KINDS,isStandardTag,normalizeNarration,tagAcceptsDirection} from './constants';
 import {applyResolvedTags,orderedRules,resolveTag,protectedCategory} from './resolve';
 export async function ensureDefaultTags(db:any,userId:number) {
  await db.$transaction(async(tx:any)=>{
   await tx.$queryRaw`SELECT id FROM public.users WHERE id = ${userId} FOR UPDATE`;
   const workspace=await tx.user.findUnique({where:{id:userId}});
-  if(workspace.tagsInitialized)return;
+
+  for(const [name,kind] of [['Tax','TAX'],['Card bills','CARD_PAYMENT'],['Loan repayments','LOAN_PRINCIPAL']])await tx.tag.updateMany({where:{name,kind},data:{kind:'SPENDING'}});
   await tx.tag.createMany({data:DEFAULT_TAGS.map(tag=>({...tag,userId})),skipDuplicates:true});
   await tx.user.update({where:{id:userId},data:{tagsInitialized:true}});
  });
@@ -13,7 +14,7 @@ export async function ensureDefaultTags(db:any,userId:number) {
 export async function tagsCatalog(db:any,userId:number) {
  await ensureDefaultTags(db,userId);
  const [tags,rules]=await Promise.all([db.tag.findMany({orderBy:{name:'asc'}}),db.narrationTagRule.findMany({include:{tag:true},orderBy:{updatedAt:'desc'}})]);
- return {tags,rules};
+ return {tags:tags.filter(isStandardTag),rules};
 }
 export async function enabledRules(db:any) {return db.narrationTagRule.findMany({where:{enabled:true},include:{tag:true}});}
 function tagValues(body:any) {
@@ -66,6 +67,7 @@ export async function changeTags(db:any,userId:number,body:any) {
  return db.$transaction(async(tx:any)=>{
   // Serialize catalogue and rule edits within this workspace.
   await tx.$queryRaw`SELECT id FROM public.users WHERE id = ${userId} FOR UPDATE`;
+  if(['createTag','updateTag','deleteTag'].includes(body.action)||body.newTag)throw new InputError('Choose a fixed category and subcategory; custom tags are no longer supported.');
   if(body.action==='createTag')return {tag:await tx.tag.create({data:{userId,...tagValues(body)}})};
   if(body.action==='updateTag') {
    await ownedTag(tx,body.id);const values=tagValues(body);
@@ -76,6 +78,14 @@ export async function changeTags(db:any,userId:number,body:any) {
   if(body.action==='deleteTag') {await ownedTag(tx,body.id);if(await tx.transactionTag.count({where:{tagId:Number(body.id)}}))throw new InputError('This tag has older linked labels. Rename it instead of deleting it.');await tx.tag.delete({where:{id:Number(body.id)}});return {success:true};}
   if(body.action==='deleteRule') {await tx.narrationTagRule.delete({where:{id:accountId(body.id)}});return {success:true};}
   if(body.action==='toggleRule') {if(typeof body.enabled!=='boolean')throw new InputError('Choose enabled or disabled.');await tx.narrationTagRule.update({where:{id:accountId(body.id)},data:{enabled:body.enabled}});return {success:true};}
+  if(body.action==='assignSuggested'){
+   if(!Array.isArray(body.transactionIds)||!body.transactionIds.length||body.transactionIds.length>5000)throw new InputError('Choose suggested transactions.');
+   const ids=[...new Set(body.transactionIds.map((id:any)=>accountId(id)))];
+   const tag=await ownedTag(tx,body.tagId);if(!isStandardTag(tag))throw new InputError('Choose a fixed subcategory.');
+   const rules=orderedRules(await enabledRules(tx));let count=0;
+   for(const id of ids){const row=await ownedTransaction(tx,id);if(row.tagSelection||protectedCategory(row)||resolveTag(row,rules).tagSource!=='UNMARKED')continue;checkDirection(tag,row.direction);await tx.transactionTagSelection.create({data:{transactionId:row.id,tagId:tag.id}});count++;}
+   return {success:true,count};
+  }
   if(['assign','clear','inherit'].includes(body.action)) {
    const row=await ownedTransaction(tx,body.transactionId);
    if(body.action==='inherit'){await tx.transactionTagSelection.deleteMany({where:{transactionId:row.id}});return {success:true};}
@@ -83,6 +93,7 @@ export async function changeTags(db:any,userId:number,body:any) {
   }
   if(!['assign','saveRule'].includes(body.action))throw new InputError('Unknown tag action.');
   const tag=body.newTag?await tx.tag.create({data:{userId,...tagValues(body.newTag)}}):await ownedTag(tx,body.tagId);
+  if(!isStandardTag(tag))throw new InputError('Choose a current category and subcategory. Earlier custom labels remain available for review.');
   if(body.action==='assign'&&body.scope!=='NARRATION') {
    const row=await ownedTransaction(tx,body.transactionId);checkDirection(tag,row.direction);
    await tx.transactionTagSelection.upsert({where:{transactionId:row.id},create:{transactionId:row.id,tagId:tag.id},update:{tagId:tag.id}});return {success:true,tag};

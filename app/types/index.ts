@@ -71,6 +71,8 @@ export interface FinancialAccount {
 }
 
 export interface Transaction {
+  paymentInstrumentId?: number | null;
+  paymentInstrument?: {id:number;name:string;kind:string;lastFour?:string|null} | null;
   source_statement_id?: string | null;
   category?: string;
   spendingCategory?: string | null;

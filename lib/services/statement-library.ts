@@ -1,3 +1,4 @@
+import {DOCUMENT_TYPES} from '../storage/document-types';
 import {createHash,randomUUID} from 'node:crypto';
 import {InputError,accountId} from './ledger-movements';
 import {MAX_STATEMENT_BYTES,privateBucket,statementStorage} from '../storage/supabase';
@@ -10,7 +11,8 @@ export function statementPeriod(from:unknown,to:unknown){
  const periodStart=date(from),periodEnd=date(to);if(periodStart&&periodEnd&&periodStart>periodEnd)throw new InputError('The statement end date must follow its start date.');return {periodStart,periodEnd};
 }
 export async function validateStatementAccount(db:any,id:unknown,kind:string){
- if(!['BANK','HOLDINGS'].includes(kind))throw new InputError('Choose a bank statement or holdings report.');
+ if(!Object.hasOwn(DOCUMENT_TYPES,kind))throw new InputError('Choose a bank statement or holdings report.');
+ if(!['BANK','HOLDINGS'].includes(kind)){if(id!=null&&id!=='')throw new InputError('Supporting documents belong to the workspace, not a bank or demat account.');return null;}
  if(id==null||id==='')return null;
  const account=await db.financialAccount.findUnique({where:{id:accountId(id)},include:{product:true}});
  if(!account)throw new InputError('Account not found in this workspace.',404);

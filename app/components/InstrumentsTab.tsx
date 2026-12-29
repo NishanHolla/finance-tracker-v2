@@ -6,6 +6,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { FinancialAccount } from '../types';
 import { apiClient } from '../lib/api';
+import PaymentInstruments from './PaymentInstruments';
 import AccountForm from './AccountForm';
 import SearchableDataGrid from './SearchableDataGrid';
 
@@ -133,6 +134,7 @@ export default function InstrumentsTab({
         />
       )}
 
+      <PaymentInstruments />
       <SearchableDataGrid
         rows={rows}
         columns={columns}

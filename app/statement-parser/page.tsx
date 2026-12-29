@@ -4,6 +4,7 @@ import { workspaceFetch } from '@/lib/workspaces/client';
 
 import Link from 'next/link';
 import StatementArchiveOptions,{emptyArchiveChoice} from '../components/StatementArchiveOptions';
+import ImportTagSuggestions from '../components/ImportTagSuggestions';
 import StatementViewer from '../components/StatementViewer';
 import { useEffect, useMemo, useState } from 'react';
 import { apiClient } from '../lib/api';
@@ -30,6 +31,7 @@ function accountLabel(account: FinancialAccount) {
 }
 
 export default function StatementParserPage() {
+  const [suggestionIds,setSuggestionIds]=useState<number[]>([]),[showSuggestions,setShowSuggestions]=useState(false);
   const [archive,setArchive]=useState(emptyArchiveChoice);
   const [savedStatement,setSavedStatement]=useState<any>(null);
   const [viewOriginal,setViewOriginal]=useState(false);
@@ -176,7 +178,8 @@ export default function StatementParserPage() {
         throw new Error(data.error || 'Failed to ingest transactions');
       }
 
-      setMessage(data.message + ' Open Insights to explore the imported transactions.');
+      setMessage(data.message + ' Review suggested categories, or open Insights to explore the imported transactions.');
+      setSuggestionIds(data.transactionIds||[]);setShowSuggestions(Boolean(data.transactionIds?.length));
       setRows([]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to ingest transactions');
@@ -343,6 +346,8 @@ export default function StatementParserPage() {
           </div>
         </div>
       </div>
+      {suggestionIds.length>0&&<button type="button" onClick={()=>setShowSuggestions(true)} className="m-4 rounded border border-blue-300 px-4 py-2 text-sm text-blue-700">Review imported narration suggestions</button>}
+      {showSuggestions&&<ImportTagSuggestions transactionIds={suggestionIds} onClose={()=>setShowSuggestions(false)}/>}
     </div>
   );
 }

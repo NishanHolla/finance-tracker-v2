@@ -64,3 +64,13 @@ export async function writeInsightsCache(key:string,data:any,savedAt:number):Pro
   await done;return true;
  }catch{return false;}finally{db?.close();}
 }
+
+export async function clearWorkspaceInsightsCache(workspace:string):Promise<void>{
+ try{localStorage.setItem('finance-insights-revision:'+workspace,crypto.randomUUID());}catch{}
+ let db:IDBDatabase|undefined;
+ try{
+  db=await database();const tx=db.transaction(STORE,'readwrite'),done=completed(tx),cursor=tx.objectStore(STORE).openCursor();
+  cursor.onsuccess=()=>{const row=cursor.result;if(!row)return;try{if(JSON.parse(String(row.key))[1]===workspace)row.delete();}catch{}row.continue();};
+  await done;
+ }catch{}finally{db?.close();}
+}

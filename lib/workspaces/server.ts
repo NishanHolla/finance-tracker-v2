@@ -2,7 +2,7 @@ import { prisma as database } from '../prisma';
 import { InputError } from '../services/ledger-movements';
 import { NextResponse } from 'next/server';
 
-const direct = new Set(['paymentInstrument', 'financialAccount', 'emi', 'goal', 'splitwiseEntry', 'auditJob', 'auditEvent', 'auditDocument', 'auditAnswer', 'statementTransaction', 'merchant', 'tag', 'narrationTagRule', 'narrationChannelRule', 'uploadedStatement']);
+const direct = new Set(['paymentInstrument', 'financialAccount', 'emi', 'goal', 'splitwiseEntry', 'auditJob', 'auditEvent', 'auditDocument', 'auditAnswer', 'statementTransaction', 'merchant', 'tag', 'narrationTagRule', 'narrationChannelRule', 'uploadedStatement', 'cardStatement']);
 const cashChildren = new Set(['transaction', 'holding', 'balanceSnapshot']);
 const readsAndWrites = new Set(['findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'findMany', 'count', 'aggregate', 'groupBy', 'update', 'updateMany', 'updateManyAndReturn', 'delete', 'deleteMany', 'upsert']);
 
@@ -11,6 +11,7 @@ export function workspaceDatabase(userId: number, client: any = database): typeo
   const ownership = (model: string) => {
     if (direct.has(model)) return { userId };
     if (cashChildren.has(model)) return { account: { userId } };
+    if (model === 'cardStatementLine') return { statement: { userId } };
     if (model === 'auditSalaryMonth') return { job: { userId } };
     if (model === 'auditTransactionLabel' || model === 'transactionTagSelection') return { transaction: { account: { userId } } };
     if (model === 'auditProfile' || model === 'goldRate' || model === 'user') return { id: userId };
@@ -20,7 +21,7 @@ export function workspaceDatabase(userId: number, client: any = database): typeo
   async function parent(model: string, id: unknown, where: any) {
     const key = model + ':' + String(id);
     if (!checkedParents.has(key)) checkedParents.set(key, (async () => {
-      if (!Number.isSafeInteger(Number(id)) || !await client[model].findFirst({ where: { id: Number(id), ...where }, select: { id: true } })) throw new InputError('The linked record does not belong to this workspace.', 404);
+      if (!(model==='cardStatement'?typeof id==='string'&&/^[a-f0-9-]{36}$/i.test(id):Number.isSafeInteger(Number(id))) || !await client[model].findFirst({ where: { id: model==='cardStatement'?id:Number(id), ...where }, select: { id: true } })) throw new InputError('The linked record does not belong to this workspace.', 404);
     })());
     await checkedParents.get(key);
   }
@@ -29,10 +30,12 @@ export function workspaceDatabase(userId: number, client: any = database): typeo
     const data = { ...input };
     if (direct.has(model)) data.userId = userId;
     if (model === 'auditProfile' || model === 'goldRate') data.id = userId;
-    if ((cashChildren.has(model) || ['paymentInstrument','emi','goal','statementTransaction','uploadedStatement'].includes(model)) && data.accountId != null) await parent('financialAccount', data.accountId, { userId });
+    if ((cashChildren.has(model) || ['paymentInstrument','emi','goal','statementTransaction','uploadedStatement','cardStatement'].includes(model)) && data.accountId != null) await parent('financialAccount', data.accountId, { userId });
     if ((model === 'auditSalaryMonth' && (creating || data.jobId != null)) || (model === 'auditDocument' && data.jobId != null)) await parent('auditJob', data.jobId, { userId });
     if (['auditTransactionLabel','transactionTagSelection'].includes(model) && (creating || data.transactionId != null)) await parent('transaction', data.transactionId, { account: { userId } });
-    if (['transactionTagSelection','narrationTagRule'].includes(model) && data.tagId != null) await parent('tag', data.tagId, { userId });
+    if (model === 'cardStatementLine' && (creating || data.statementId != null)) await parent('cardStatement',data.statementId,{userId});
+    if (model === 'cardStatement' && data.billTransactionId != null) await parent('transaction',data.billTransactionId,{account:{userId}});
+    if (['transactionTagSelection','narrationTagRule','cardStatementLine'].includes(model) && data.tagId != null) await parent('tag', data.tagId, { userId });
     if (data.sourceStatementId != null) {
       const key=String(data.sourceStatementId)+':'+String(data.accountId||'');
       if(!checkedSources.has(key))checkedSources.set(key,(async()=>{

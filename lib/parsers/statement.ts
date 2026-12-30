@@ -1,7 +1,7 @@
 import { InputError } from '../services/ledger-movements';
 import { lineX, type PdfLine } from './pdf-text';
 
-export type StatementRow = { date: string; description: string; debit: string; credit: string; balance: string; reviewNote?: string };
+export type StatementRow = { date: string; description: string; debit: string; credit: string; balance: string; reviewNote?: string; reviewAmount?: string };
 const DATE = /^(\d{4}-\d{2}-\d{2}|\d{1,2}[/\.\- ](?:[A-Za-z]{3,9}|\d{1,2})[/\.\- ]\d{2,4})(?:\s+|$)/;
 const MONEY = /(?<![\w.])[-+]?\d[\d,]*\.\d{2}(?![\d.])/g;
 const noise = /^(?:page\s+\d|statement\s+period|opening\s+balance|closing\s+balance|date\s+(?:description|particulars|narration)|total\b|continued\b|generated\b)/i;

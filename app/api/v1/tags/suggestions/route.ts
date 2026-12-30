@@ -16,10 +16,10 @@ export const POST=withWorkspace(async(request,_context,{prisma,id})=>{
   const resolved=resolveTag(row,rules);if(resolved.tagSource!=='UNMARKED')continue;
   const proposed=narrationSuggestion(row.notes||'',row.direction);
   const phrase=proposed?.phrase||suggestedPhrase(row.notes||'');
-  const key=JSON.stringify([phrase,row.direction]);
+  const key=JSON.stringify([phrase||`entry:${row.id}`,row.direction]);
   const tag=proposed?tags.find((tag:any)=>tag.name===proposed.name&&tag.kind===proposed.kind):null;
   const group=groups.get(key)||{key,phrase,direction:row.direction,tagId:tag?.id||null,reason:proposed?.reason||'No confident default match. Choose a category or leave unmarked.',transactions:[],amount:0};
   group.transactions.push({id:row.id,date:new Date(row.timestamp).toISOString().slice(0,10),description:row.notes||'',amount:Number(row.amount)});group.amount+=Number(row.amount);groups.set(key,group);
  }
- return NextResponse.json({groups:[...groups.values()].sort((a,b)=>Number(Boolean(b.tagId))-Number(Boolean(a.tagId))||b.transactions.length-a.transactions.length)}, {headers:{'Cache-Control':'no-store'}});
+ return NextResponse.json({tags,groups:[...groups.values()].sort((a,b)=>Number(Boolean(b.tagId))-Number(Boolean(a.tagId))||b.transactions.length-a.transactions.length)}, {headers:{'Cache-Control':'no-store'}});
 });

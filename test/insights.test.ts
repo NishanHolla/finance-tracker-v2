@@ -24,3 +24,23 @@ describe('Insights calculation boundaries',()=>{
   expect(report.summary.spend).toBe(-150);expect(report.categories.reduce((sum,c)=>sum+c.value,0)).toBe(-150);
  });
 });
+
+describe('credit-card statement reconciliation coverage',()=>{
+ it('weights coverage by payment amount rather than averaging bill percentages',()=>{
+  const report=buildInsights(accounts,[txn(1,'2026-01-02',100,'CARD_PAYMENT','DEBIT',{cardBreakdown:{covered:100,unitemised:0}}),txn(2,'2026-01-03',900,'CARD_PAYMENT')],'2026-01-01','2026-01-31');
+  expect(report.cardReconciliation).toMatchObject({total:1000,reconciled:100,unreconciled:900,percentage:10,billCount:2,fullyReconciledBills:1,partiallyReconciledBills:0,unreconciledBills:1});
+  expect(report.summary.spend).toBe(1000);
+ });
+ it('counts partial statements, review warnings and bills without links',()=>{
+  const report=buildInsights(accounts,[txn(1,'2026-01-02',10000,'CARD_PAYMENT','DEBIT',{cardBreakdown:{covered:7000,unitemised:3000,scaled:false,unreviewedCredits:1}}),txn(2,'2026-01-03',5000,'CARD_PAYMENT')],'2026-01-01','2026-01-31');
+  expect(report.cardReconciliation).toMatchObject({total:15000,reconciled:7000,unreconciled:8000,percentage:46.67,partiallyReconciledBills:1,unreconciledBills:1,reviewNeededBills:1});
+ });
+ it('does not show a reconciliation percentage when there are no eligible card bills',()=>{
+  const report=buildInsights(accounts,[txn(1,'2026-01-02',300,'EXPENSE')],'2026-01-01','2026-01-31');
+  expect(report.cardReconciliation).toMatchObject({total:0,reconciled:0,unreconciled:0,percentage:null,billCount:0});
+ });
+ it('uses only selected-period card bills and caps attributed coverage at the bank payment',()=>{
+  const report=buildInsights(accounts,[txn(1,'2025-12-02',1000,'CARD_PAYMENT'),txn(2,'2026-01-02',100,'CARD_PAYMENT','DEBIT',{cardBreakdown:{covered:200,unitemised:0,scaled:true}}),txn(3,'2026-01-03',1000,'EXPENSE','DEBIT',{cardBreakdown:{covered:1000}})],'2026-01-01','2026-01-31');
+  expect(report.cardReconciliation).toMatchObject({total:100,reconciled:100,unreconciled:0,percentage:100,fullyReconciledBills:1,reviewNeededBills:1});
+ });
+});

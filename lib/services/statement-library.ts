@@ -12,11 +12,11 @@ export function statementPeriod(from:unknown,to:unknown){
 }
 export async function validateStatementAccount(db:any,id:unknown,kind:string){
  if(!Object.hasOwn(DOCUMENT_TYPES,kind))throw new InputError('Choose a bank statement or holdings report.');
- if(!['BANK','HOLDINGS'].includes(kind)){if(id!=null&&id!=='')throw new InputError('Supporting documents belong to the workspace, not a bank or demat account.');return null;}
+ if(!['BANK','CREDIT_CARD','HOLDINGS'].includes(kind)){if(id!=null&&id!=='')throw new InputError('Supporting documents belong to the workspace, not a bank or demat account.');return null;}
  if(id==null||id==='')return null;
  const account=await db.financialAccount.findUnique({where:{id:accountId(id)},include:{product:true}});
  if(!account)throw new InputError('Account not found in this workspace.',404);
- if(!(kind==='BANK'?['SAVINGS','CURRENT','DEBIT_CARD']:['DEMAT']).includes(account.product.type))throw new InputError(kind==='BANK'?'Choose a bank account; credit-card statement uploads are disabled.':'Choose a demat account for a holdings report.');
+ if(!(kind==='BANK'?['SAVINGS','CURRENT','DEBIT_CARD']:kind==='CREDIT_CARD'?['CREDIT_CARD']:['DEMAT']).includes(account.product.type))throw new InputError(kind==='BANK'?'Choose a bank account; use the credit-card statement type for card accounts.':kind==='CREDIT_CARD'?'Choose a credit-card account.':'Choose a demat account for a holdings report.');
  return account;
 }
 export function publicStatement(row:any){

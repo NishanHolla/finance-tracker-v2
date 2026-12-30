@@ -5,7 +5,7 @@ export const TAG_KINDS = {
 } as const;
 export const MAIN_CATEGORIES={INCOME:'Income',SPENDING:'Spending',SAVINGS:'Savings',INVESTMENT:'Investments',TRANSFER:'Transfers'} as const;
 export const SUBCATEGORIES={
- INCOME:['Salary','Internship','Bonus and benefits','Freelance and consulting','Business income','Interest','Dividends','Rental income','Pension','Royalties','Gifts and inheritance','Government benefits','Stocks sale proceeds','Gold sale proceeds','Real estate sale proceeds','Other asset sale proceeds','Other income'],
+ INCOME:['Salary','Internship','Bonus and benefits','Cashback and rewards','Freelance and consulting','Business income','Interest','Dividends','Rental income','Pension','Royalties','Gifts and inheritance','Government benefits','Stocks sale proceeds','Gold sale proceeds','Real estate sale proceeds','Other asset sale proceeds','Other income'],
  SPENDING:['Housing','Groceries','Dining','Food delivery','Transport','Fuel','Entertainment','Shopping','Utilities','Subscriptions','Health','Insurance','Travel','Education','Gifts','Family support','Childcare','Pets','Personal care','Business expenses','Charity','Bank fees','Tax','Card bills','Loan repayments','Other spending'],
  SAVINGS:['Savings','Emergency fund','Fixed deposits','Recurring deposits','Provident fund','Pension contributions','Other savings'],
  INVESTMENT:['Stocks','Gold','Mutual funds','ETFs','Bonds','Real estate','International investments','Crypto assets','Business investment','Other investments'],

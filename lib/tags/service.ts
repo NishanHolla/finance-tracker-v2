@@ -2,14 +2,20 @@ import {accountId,InputError} from '../services/ledger-movements';
 import {DEFAULT_TAGS,TAG_KINDS,isStandardTag,normalizeNarration,tagAcceptsDirection} from './constants';
 import {applyResolvedTags,orderedRules,resolveTag,protectedCategory} from './resolve';
 export async function ensureDefaultTags(db:any,userId:number) {
+ const legacy=[['Tax','TAX'],['Card bills','CARD_PAYMENT'],['Loan repayments','LOAN_PRINCIPAL']];
+ const existing=await db.tag.findMany({select:{name:true,kind:true}});
+ const names=new Set(existing.map((tag:any)=>tag.name));
+ // Normal catalogue reads need no write transaction or workspace-wide lock.
+ if(DEFAULT_TAGS.every(tag=>names.has(tag.name))&&!legacy.some(([name,kind])=>existing.some((tag:any)=>tag.name===name&&tag.kind===kind)))return;
  await db.$transaction(async(tx:any)=>{
   await tx.$queryRaw`SELECT id FROM public.users WHERE id = ${userId} FOR UPDATE`;
-  const workspace=await tx.user.findUnique({where:{id:userId}});
-
-  for(const [name,kind] of [['Tax','TAX'],['Card bills','CARD_PAYMENT'],['Loan repayments','LOAN_PRINCIPAL']])await tx.tag.updateMany({where:{name,kind},data:{kind:'SPENDING'}});
-  await tx.tag.createMany({data:DEFAULT_TAGS.map(tag=>({...tag,userId})),skipDuplicates:true});
+  const current=await tx.tag.findMany({select:{name:true,kind:true}});
+  for(const [name,kind] of legacy)if(current.some((tag:any)=>tag.name===name&&tag.kind===kind))await tx.tag.updateMany({where:{name,kind},data:{kind:'SPENDING'}});
+  const currentNames=new Set(current.map((tag:any)=>tag.name));
+  const missing=DEFAULT_TAGS.filter(tag=>!currentNames.has(tag.name));
+  if(missing.length)await tx.tag.createMany({data:missing.map(tag=>({...tag,userId})),skipDuplicates:true});
   await tx.user.update({where:{id:userId},data:{tagsInitialized:true}});
- });
+ },{timeout:30000,maxWait:15000});
 }
 export async function tagsCatalog(db:any,userId:number) {
  await ensureDefaultTags(db,userId);

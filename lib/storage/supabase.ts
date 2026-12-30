@@ -1,4 +1,4 @@
-import {S3Client,HeadBucketCommand,PutObjectCommand,GetObjectCommand} from '@aws-sdk/client-s3';
+import {S3Client,HeadBucketCommand,PutObjectCommand,GetObjectCommand,DeleteObjectCommand} from '@aws-sdk/client-s3';
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner';
 import {prisma} from '../prisma';
 import {createClient} from '@supabase/supabase-js';
@@ -53,6 +53,9 @@ function s3Storage(bucket:string){
    }catch{return {data:null,error:new Error('Could not verify private bucket')};}
   },
   from(id:string){return {
+   async remove(keys:string[]){
+    try{for(const key of keys)await s3.send(new DeleteObjectCommand({Bucket:id,Key:key}),{abortSignal:AbortSignal.timeout(30000)});return {error:null};}catch{return {error:new Error('Object deletion failed')};}
+   },
    async upload(key:string,bytes:Buffer,_options:unknown){
     try{await s3.send(new PutObjectCommand({Bucket:id,Key:key,Body:bytes,ContentType:'application/pdf',CacheControl:'no-store',ContentDisposition:'inline'}),{abortSignal:AbortSignal.timeout(60000)});return {error:null};}catch{return {error:new Error('Object upload failed')};}
    },

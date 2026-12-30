@@ -13,6 +13,13 @@ export function narrationSuggestion(description:string,direction:string){
  }
  return null;
 }
+// Keep a literal, contiguous name fragment; never invent a fuzzy matching rule.
 export function suggestedPhrase(description:string){
- return normalizeNarration(description).split(/[\/|]/).map(part=>part.trim()).find(part=>part.length>=3&&/[a-z]{3}/.test(part)&&! /^(upi|neft|imps|rtgs|transfer|payment|credit|debit)$/.test(part))?.slice(0,100)||normalizeNarration(description).slice(0,100);
+ const narration=normalizeNarration(description);
+ const candidates=[...narration.matchAll(/\b[a-z]{2,}(?:[ &.']+[a-z]{2,})*\b/g)]
+  .map(match=>match[0].replace(/^(?:(?:upi|neft|imps|rtgs|ach|nach|ecs|cr|dr|credit|debit|transfer|payment|paid|received|from|to|by|salary|payroll)\b[ &.']*)+/,'').replace(/(?:[ &.']+)?\b(?:ref|reference|utr|txn|transaction|online|payment)$/, '').trim())
+  .filter(part=>part.length>=3&&!/^(?:upi|neft|imps|rtgs|ach|nach|ecs|cr|dr|credit|debit|transfer|payment|ref|reference|utr|txn|online)$/.test(part));
+ candidates.sort((a,b)=>Number(b.includes(' '))-Number(a.includes(' '))||b.length-a.length);
+ return candidates[0]?.slice(0,100).trim()||'';
 }
+export function phraseHasChangingReference(phrase:string){return /\d{4,}|\b\d{1,2}[-/]\d{1,2}\b/.test(phrase);}

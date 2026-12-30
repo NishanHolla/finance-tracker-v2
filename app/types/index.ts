@@ -71,6 +71,8 @@ export interface FinancialAccount {
 }
 
 export interface Transaction {
+  cardBreakdown?: {statementId:string;name:string;covered:number;unitemised:number;netPurchases:number;scaled:boolean;unreviewedCredits:number};
+  spendingParts?: {amount:number;category:string;merchant:string;unmarked:boolean}[];
   channel?: string;
   channelSource?: string;
   channelRuleId?: number | null;

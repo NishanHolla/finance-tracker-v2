@@ -5,6 +5,7 @@ import AppIcon,{BrandMark} from './AppIcon';
 
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import PrivacyShield from './PrivacyShield';
+import ResetWorkspaceButton from './ResetWorkspaceButton';
 import { TagsProvider } from './TagsProvider';
 import {ACTIVE_REGION,UPCOMING_REGIONS} from '@/lib/regions/india';
 import { WORKSPACE_STORAGE } from '@/lib/workspaces/client';
@@ -12,6 +13,7 @@ type Workspace = { id:number; name:string|null; kind:string; isDemo?:boolean };
 const kinds: Record<string,string> = {PERSONAL:'Personal',BUSINESS:'Business',FAMILY:'Family',OTHER:'Other'};
 export default function WorkspaceShell({children}:{children:React.ReactNode}) {
   const [workspaces,setWorkspaces]=useState<Workspace[]>([]);
+  const [resetVersion,setResetVersion]=useState(0);
   const [selected,setSelected]=useState<number|null>(null);
   const [loading,setLoading]=useState(true), [error,setError]=useState('');
   const [dark,setDark]=useState(false),[menuOpen,setMenuOpen]=useState(false);
@@ -50,8 +52,9 @@ export default function WorkspaceShell({children}:{children:React.ReactNode}) {
     {current?.isDemo&&<div className="demo-ribbon"><span className="demo-badge">DEMO</span><span>You’re exploring fictional finances. Your other workspaces stay separate.</span></div>}
     {editor&&<div className="border-b border-gray-200 bg-white p-4 text-gray-900"><form onSubmit={save} className="mx-auto max-w-7xl"><h2 className="mb-3 font-semibold">{editor==='rename'?'Edit workspace':'Create a workspace'}</h2><div className="flex flex-wrap items-end gap-3"><label className="text-sm">Workspace name<input aria-label="Workspace name" autoFocus required maxLength={80} value={name} onChange={e=>setName(e.target.value)} placeholder="Personal, Business, Family…" className="mt-1 block rounded-md border border-gray-300 bg-white px-3 py-2"/></label><label className="text-sm">Type<select aria-label="Workspace type" value={kind} onChange={e=>setKind(e.target.value)} className="mt-1 block rounded-md border border-gray-300 bg-white px-3 py-2">{Object.entries(kinds).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><button disabled={busy} className="rounded-md bg-blue-700 px-4 py-2 text-sm text-white disabled:opacity-50">{busy?'Saving…':editor==='rename'?'Save workspace':'Create & switch'}</button><button type="button" disabled={busy} onClick={()=>setEditor(null)} className="rounded-md border border-gray-300 px-3 py-2 text-sm">Cancel</button></div>{formError&&<p role="alert" className="mt-2 text-red-700">{formError}</p>}<p className="mt-3 text-sm text-gray-600">Each workspace keeps its own accounts, statements, holdings and audit records. No login is required.</p></form></div>}
     <div id="app-content" className="app-body" tabIndex={-1}>
-    {loading?<p className="p-8 text-gray-600" role="status">Loading workspaces…</p>:error?<div className="p-8 text-gray-900"><p role="alert">{error}</p><p className="mt-2 text-sm text-gray-600">Check the database connection and run the workspace migration.</p><button onClick={load} className="mt-3 rounded border px-3 py-2">Retry</button></div>:current?<div key={current.id} data-workspace-id={current.id}><TagsProvider>{children}</TagsProvider></div>:<p className="p-8 text-gray-600">Create a workspace to get started.</p>}
+    {loading?<p className="p-8 text-gray-600" role="status">Loading workspaces…</p>:error?<div className="p-8 text-gray-900"><p role="alert">{error}</p><p className="mt-2 text-sm text-gray-600">Check the database connection and run the workspace migration.</p><button onClick={load} className="mt-3 rounded border px-3 py-2">Retry</button></div>:current?<div key={`${current.id}:${resetVersion}`} data-workspace-id={current.id}><TagsProvider>{children}</TagsProvider></div>:<p className="p-8 text-gray-600">Create a workspace to get started.</p>}
     </div>
+    {current&&!loading&&<div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-6"><p className="text-sm text-gray-500">Start fresh in <strong>{current.name||'Workspace '+current.id}</strong></p><ResetWorkspaceButton key={current.id} id={current.id} name={current.name} onReset={()=>setResetVersion(value=>value+1)}/></div>}
     <footer className="app-footer"><div><span className="footer-brand">Finance Tracker</span><span className="footer-region">India · INR</span></div><p>Made with <AppIcon name="heart" className="footer-heart"/> love by <strong>Nishan Holla</strong> in <abbr title="Bengaluru">BLR</abbr></p></footer>
     </div>
   </ThemeProvider>;

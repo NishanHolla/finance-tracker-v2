@@ -36,7 +36,7 @@ Use the **Dark mode / Light mode** button beside the workspace controls. The the
 
 Bank statements are the source of truth for transaction cash flows. Open **Statement Parser**, select an existing open bank account, upload a text-based bank PDF, review the parsed rows, and stage them. Then open **Transactions → Import reviewed rows** to import those saved rows into that same account.
 
-Credit-card statement uploads and imports are disabled. Manual transaction creation, editing, deletion, transfers and repayments are disabled through both current and compatibility API routes. EMI payment actions update the schedule only. Audit estimates and classifications do not create ledger entries.
+Credit-card statements can be uploaded and reviewed as separate detail records. Explicitly link a card statement to an existing bank Card bills debit to enrich its category and merchant breakdown. Card detail never creates cash-ledger entries or additional spending. Missing detail remains ordinary card spending. See [Credit-card statement detail](docs/credit-card-statements.md). Manual transaction creation, editing, deletion, transfers and repayments are disabled through both current and compatibility API routes. EMI payment actions update the schedule only. Audit estimates and classifications do not create ledger entries.
 
 Bank balances equal the opening balance plus all posted INR bank-statement credits minus debits. The opening amount must precede the imported history. Other currencies, pending, failed and reversed entries do not enter INR bank totals. Pagination does not limit balance calculations. Missing statement periods still mean incomplete balances; zero is not evidence that an account has no activity.
 

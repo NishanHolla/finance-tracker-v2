@@ -17,12 +17,13 @@ type StatementRow = {
   credit: string;
   balance: string;
   reviewNote?: string;
+  reviewAmount?: string;
 };
 
 const API_BASE = '/api/statement-parser';
 
 function isImportableAccount(account: FinancialAccount) {
-  return account.account_type === 'BANK';
+  return account.account_type === 'BANK' || account.account_type === 'CREDIT';
 }
 
 function accountLabel(account: FinancialAccount) {
@@ -31,6 +32,7 @@ function accountLabel(account: FinancialAccount) {
 }
 
 export default function StatementParserPage() {
+  const [mode,setMode]=useState('BANK');
   const [suggestionIds,setSuggestionIds]=useState<number[]>([]),[showSuggestions,setShowSuggestions]=useState(false);
   const [archive,setArchive]=useState(emptyArchiveChoice);
   const [savedStatement,setSavedStatement]=useState<any>(null);
@@ -44,8 +46,8 @@ export default function StatementParserPage() {
   const [error, setError] = useState<string | null>(null);
 
   const importableAccounts = useMemo(
-    () => accounts.filter((a) => a.is_active && isImportableAccount(a)),
-    [accounts]
+    () => accounts.filter((a) => mode==='CREDIT_CARD'?a.account_type==='CREDIT':a.is_active&&a.account_type==='BANK'),
+    [accounts,mode]
   );
 
   const selectedAccount = useMemo(
@@ -54,12 +56,13 @@ export default function StatementParserPage() {
   );
 
   useEffect(() => {
+    if(new URLSearchParams(window.location.search).get('type')==='credit-card')setMode('CREDIT_CARD');
     loadAccounts();
   }, []);
 
   const loadAccounts = async () => {
     try {
-      const data = await apiClient.getAccounts({ active: true });
+      const data = await apiClient.getAccounts();
       const list = data.accounts.filter(isImportableAccount);
       setAccounts(list);
       if (selectedAccountId && !list.some((a) => a.account_id === selectedAccountId)) {
@@ -73,7 +76,7 @@ export default function StatementParserPage() {
 
   const parseStatement = async () => {
     if (!file || !selectedAccount) {
-      setError('Choose a bank account and PDF statement first.');
+      setError('Choose an account and PDF statement first.');
       return;
     }
 
@@ -90,7 +93,7 @@ export default function StatementParserPage() {
       formData.append('saveOriginal',String(archive.saveOriginal));
       formData.append('name',archive.name);formData.append('periodStart',archive.periodStart);formData.append('periodEnd',archive.periodEnd);
 
-      const response = await workspaceFetch(`${API_BASE}/upload`, {
+      const response = await workspaceFetch(mode==='CREDIT_CARD'?'/api/credit-card-parser/upload':`${API_BASE}/upload`, {
         method: 'POST',
         body: formData,
       });
@@ -149,7 +152,7 @@ export default function StatementParserPage() {
 
   const ingestRows = async () => {
     if (!selectedAccount) {
-      setError('Select an existing bank account before ingesting.');
+      setError('Select an existing account before importing.');
       return;
     }
 
@@ -167,10 +170,10 @@ export default function StatementParserPage() {
       `${selectedAccount.bank} - ${selectedAccount.product_name}`;
 
     try {
-      const response = await workspaceFetch(`${API_BASE}/ingest`, {
+      const response = await workspaceFetch(mode==='CREDIT_CARD'?'/api/v1/card-statements':`${API_BASE}/ingest`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rows, accountName, accountId: selectedAccountId, sourceStatementId:savedStatement?.id||null, importNow: true }),
+        body: JSON.stringify({ rows, accountName, accountId: selectedAccountId, sourceStatementId:savedStatement?.id||null, name:archive.name||file?.name?.replace(/\.pdf$/i,'')||'Credit-card statement',periodStart:archive.periodStart,periodEnd:archive.periodEnd, importNow: true }),
       });
       const data = await response.json();
 
@@ -178,7 +181,7 @@ export default function StatementParserPage() {
         throw new Error(data.error || 'Failed to ingest transactions');
       }
 
-      setMessage(data.message + ' Review suggested categories, or open Insights to explore the imported transactions.');
+      setMessage(data.message + (mode==='CREDIT_CARD'?' Open Documents & statements to classify card detail and link the bank bill.':' Review suggested categories, or open Insights to explore the imported transactions.'));
       setSuggestionIds(data.transactionIds||[]);setShowSuggestions(Boolean(data.transactionIds?.length));
       setRows([]);
     } catch (err) {
@@ -199,7 +202,7 @@ export default function StatementParserPage() {
           <div>
             <h1 className="text-3xl font-bold text-gray-900">Statement Parser</h1>
             <p className="mt-2 text-gray-600">
-              Choose an account, upload a bank PDF, review the rows and import. Duplicate protection and transfer matching run automatically.
+              Upload a bank or credit-card PDF and review its rows. Card entries stay separate and enrich bank bill payments only after you link them.
             </p>
           </div>
           <Link
@@ -211,15 +214,20 @@ export default function StatementParserPage() {
         </div>
 
         <div className="bg-white shadow rounded-lg p-6 space-y-6">
+          <label className="block text-sm font-medium text-gray-700">Statement type<select aria-label="Statement type" disabled={loading} value={mode} onChange={event=>{setMode(event.target.value);setRows([]);setSavedStatement(null);setFile(null);setSelectedAccountId('');setMessage(null);setError(null);setSuggestionIds([]);setShowSuggestions(false);}} className="mt-2 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-gray-900"><option value="BANK">Bank statement → cash ledger</option><option value="CREDIT_CARD">Credit-card statement → bill detail only</option></select></label>
+          {mode==='CREDIT_CARD'&&<p className="rounded-lg bg-blue-50 p-3 text-sm text-gray-700">Card purchases are kept separate from bank transactions. After import, link the statement to an existing Card bills debit under <Link href="/?tab=statements" className="text-blue-700 underline">Documents &amp; statements</Link>. Missing statement detail stays as card spending. Debit means purchases/fees; Credit means refunds, rewards or repayments.</p>}
+          {mode==='CREDIT_CARD'&&rows.some(row=>row.reviewAmount)&&<button type="button" disabled={loading} onClick={()=>setRows(current=>current.map(row=>row.reviewAmount&&!row.debit&&!row.credit?{...row,debit:row.reviewAmount,reviewAmount:undefined,reviewNote:'Unsigned amount set as purchase by your review choice. Check for refunds and repayments.'}:row))} className="rounded border border-amber-300 px-3 py-2 text-sm text-amber-900">Treat unsigned card amounts as purchases (review first)</button>}
           {unclearRows > 0 && <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{unclearRows} row(s) need a debit or credit amount before ingesting. Correct or discard uncertain rows; the parser does not guess unclear directions.</p>}
           {rows.some(row => row.reviewNote) && <details className="text-sm text-amber-900"><summary className="cursor-pointer">Parser review notes</summary><ul className="mt-2 list-disc pl-5">{rows.map((row,index)=>row.reviewNote&&<li key={index}>Row {index+1}: {row.reviewNote}</li>)}</ul></details>}
           <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
             <div className="flex-1">
               <label htmlFor="statement-file" className="block text-sm font-medium text-gray-700 mb-2">
-                Bank statement PDF
+                {mode==='CREDIT_CARD'?'Credit-card statement PDF':'Bank statement PDF'}
               </label>
               <input
                 id="statement-file"
+                key={mode}
+                disabled={loading}
                 type="file"
                 accept="application/pdf,.pdf"
                 onChange={(event) => { setRows([]); setSavedStatement(null); setFile(event.target.files?.[0] ?? null); }}
@@ -239,16 +247,17 @@ export default function StatementParserPage() {
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
             <div className="flex-1">
               <label htmlFor="account-select" className="block text-sm font-medium text-gray-700 mb-2">
-                Bank account (select before parsing) <span className="text-red-500">*</span>
+                {mode==='CREDIT_CARD'?'Credit-card account':'Bank account'} (select before parsing) <span className="text-red-500">*</span>
               </label>
               <select
                 id="account-select"
+                disabled={loading}
                 value={selectedAccountId}
                 onChange={(event) => { setRows([]); setSavedStatement(null); setSelectedAccountId(event.target.value ? Number(event.target.value) : ''); }}
                 className="w-full min-w-[280px] rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 bg-white"
                 required
               >
-                <option value="">-- Select existing bank --</option>
+                <option value="">-- Select existing account --</option>
                 {importableAccounts.map((account) => (
                   <option key={account.account_id} value={account.account_id}>
                     {accountLabel(account)}
@@ -257,7 +266,7 @@ export default function StatementParserPage() {
               </select>
               {importableAccounts.length === 0 && (
                 <p className="text-xs text-amber-600 mt-1">
-                  No bank accounts found. Create one on the dashboard first.
+                  No matching accounts found. Create one on the dashboard first.
                 </p>
               )}
             </div>
@@ -339,9 +348,9 @@ export default function StatementParserPage() {
               onClick={ingestRows}
               disabled={!canIngest}
               className="rounded-md bg-green-600 px-4 py-2 text-sm text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
-              title={!selectedAccount ? 'Select a bank account first' : undefined}
+              title={!selectedAccount ? 'Select an account first' : undefined}
             >
-              Import reviewed transactions
+              {mode==='CREDIT_CARD'?'Save separate card entries':'Import reviewed transactions'}
             </button>
           </div>
         </div>

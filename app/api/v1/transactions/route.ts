@@ -1,3 +1,4 @@
+import {enrichCardBills} from '@/lib/services/card-breakdown';
 import {enabledChannelRules} from '@/lib/channels/service';
 import { applyResolvedTags } from '@/lib/tags/resolve';
 import { enabledRules } from '@/lib/tags/service';
@@ -7,6 +8,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 const mapTransaction = (transaction: any) => ({
   txn_id: transaction.id,
+  cardBreakdown:transaction.cardBreakdown,
+  spendingParts:transaction.spendingParts,
   paymentInstrumentId:transaction.paymentInstrumentId,
   paymentInstrument:transaction.paymentInstrument,
   ...transaction.effectiveTag,
@@ -71,8 +74,10 @@ export const GET = withWorkspace(async (request: NextRequest, _routeContext: any
     include: { paymentInstrument:true, account: { include: { product: { include: { bank: true } } } }, merchant: {include:{category:true}}, auditLabel:true, tagSelection:{include:{tag:true}} },
   });
 
+  const rules=await enabledRules(prisma);
+  const statements=await prisma.cardStatement.findMany({where:{billTransactionId:{in:transactions.map(t=>t.id)}},include:{lines:{include:{tag:true}}}});
   return NextResponse.json({
-    transactions: applyResolvedTags(transactions,await enabledRules(prisma),await enabledChannelRules(prisma)).map(mapTransaction),
+    transactions: enrichCardBills(applyResolvedTags(transactions,rules,await enabledChannelRules(prisma)),statements,rules).map(mapTransaction),
     pagination: { total, limit, offset },
   });
 });

@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { GridColDef, GridActionsCellItem } from '@mui/x-data-grid';
 import EditIcon from '@mui/icons-material/Edit';
 import DeleteIcon from '@mui/icons-material/Delete';
+import FileUploadOutlined from '@mui/icons-material/FileUploadOutlined';
 import { FinancialAccount } from '../types';
 import { apiClient } from '../lib/api';
 import PaymentInstruments from './PaymentInstruments';
@@ -80,8 +81,9 @@ export default function InstrumentsTab({
       field: 'actions',
       type: 'actions',
       headerName: 'Actions',
-      width: 100,
+      width: 140,
       getActions: (params) => [
+        ...((params.row.raw.account_type==='CREDIT'||params.row.raw.account_type==='BANK'&&params.row.raw.is_active)?[<GridActionsCellItem key="upload" icon={<FileUploadOutlined/>} label="Bulk upload statements" onClick={()=>{window.location.href=`/statement-parser?accountId=${params.row.raw.account_id}${params.row.raw.account_type==='CREDIT'?'&type=credit-card':''}`;}}/>]:[]),
         <GridActionsCellItem
           key="edit"
           icon={<EditIcon />}

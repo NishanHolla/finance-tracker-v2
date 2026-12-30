@@ -1,362 +1,89 @@
 'use client';
-
-import { workspaceFetch } from '@/lib/workspaces/client';
-
 import Link from 'next/link';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {workspaceFetch,WORKSPACE_STORAGE} from '@/lib/workspaces/client';
+import {MAX_BATCH_FILES,MAX_PDF_BYTES,runStatementBatch,statementRowsReady} from '@/lib/statements/batch';
 import StatementArchiveOptions,{emptyArchiveChoice} from '../components/StatementArchiveOptions';
 import ImportTagSuggestions from '../components/ImportTagSuggestions';
 import StatementViewer from '../components/StatementViewer';
-import { useEffect, useMemo, useState } from 'react';
-import { apiClient } from '../lib/api';
-import { FinancialAccount } from '../types';
-
-type StatementRow = {
-  date: string;
-  description: string;
-  debit: string;
-  credit: string;
-  balance: string;
-  reviewNote?: string;
-  reviewAmount?: string;
-};
-
-const API_BASE = '/api/statement-parser';
-
-function isImportableAccount(account: FinancialAccount) {
-  return account.account_type === 'BANK' || account.account_type === 'CREDIT';
-}
-
-function accountLabel(account: FinancialAccount) {
-  const name = account.instrument?.instrumentDisplayName || account.product_name;
-  return `${name} — ${account.bank} (${account.account_type === 'CREDIT' ? 'Credit Card' : 'Bank'})`;
-}
-
-export default function StatementParserPage() {
-  const [mode,setMode]=useState('BANK');
-  const [suggestionIds,setSuggestionIds]=useState<number[]>([]),[showSuggestions,setShowSuggestions]=useState(false);
-  const [archive,setArchive]=useState(emptyArchiveChoice);
-  const [savedStatement,setSavedStatement]=useState<any>(null);
-  const [viewOriginal,setViewOriginal]=useState(false);
-  const [file, setFile] = useState<File | null>(null);
-  const [rows, setRows] = useState<StatementRow[]>([]);
-  const [accounts, setAccounts] = useState<FinancialAccount[]>([]);
-  const [selectedAccountId, setSelectedAccountId] = useState<number | ''>('');
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const importableAccounts = useMemo(
-    () => accounts.filter((a) => mode==='CREDIT_CARD'?a.account_type==='CREDIT':a.is_active&&a.account_type==='BANK'),
-    [accounts,mode]
-  );
-
-  const selectedAccount = useMemo(
-    () => importableAccounts.find((a) => a.account_id === selectedAccountId),
-    [importableAccounts, selectedAccountId]
-  );
-
-  useEffect(() => {
-    if(new URLSearchParams(window.location.search).get('type')==='credit-card')setMode('CREDIT_CARD');
-    loadAccounts();
-  }, []);
-
-  const loadAccounts = async () => {
-    try {
-      const data = await apiClient.getAccounts();
-      const list = data.accounts.filter(isImportableAccount);
-      setAccounts(list);
-      if (selectedAccountId && !list.some((a) => a.account_id === selectedAccountId)) {
-        setSelectedAccountId('');
-      }
-    } catch (err) {
-      console.error(err);
-      setAccounts([]);
-    }
-  };
-
-  const parseStatement = async () => {
-    if (!file || !selectedAccount) {
-      setError('Choose an account and PDF statement first.');
-      return;
-    }
-
-    setLoading(true);
-    setRows([]);
-    setSavedStatement(null);
-    setError(null);
-    setMessage(null);
-
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      formData.append('accountId', String(selectedAccountId));
-      formData.append('saveOriginal',String(archive.saveOriginal));
-      formData.append('name',archive.name);formData.append('periodStart',archive.periodStart);formData.append('periodEnd',archive.periodEnd);
-
-      const response = await workspaceFetch(mode==='CREDIT_CARD'?'/api/credit-card-parser/upload':`${API_BASE}/upload`, {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await response.json();
-      if(data.statement)setSavedStatement(data.statement);
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to parse PDF');
-      }
-
-      setRows(Array.isArray(data)?data:data.rows);
-      await loadAccounts();
-      setMessage(`Parsed ${(Array.isArray(data)?data:data.rows).length} transaction(s). Review the amounts and debit/credit direction, then import.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to parse PDF');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const updateRow = (index: number, field: keyof StatementRow, value: string) => {
-    setRows((current) =>
-      current.map((row, rowIndex) =>
-        rowIndex === index ? { ...row, [field]: value } : row,
-      ),
-    );
-  };
-
-  const downloadCsv = async () => {
-    setError(null);
-    setMessage(null);
-
-    try {
-      const response = await workspaceFetch(`${API_BASE}/download`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(rows),
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to download CSV');
-      }
-
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = 'transactions.csv';
-      anchor.click();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to download CSV');
-    }
-  };
-
-  const ingestRows = async () => {
-    if (!selectedAccount) {
-      setError('Select an existing account before importing.');
-      return;
-    }
-
-    if (rows.length === 0) {
-      setError('Parse a statement first.');
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    setMessage(null);
-
-    const accountName =
-      selectedAccount.instrument?.instrumentDisplayName ||
-      `${selectedAccount.bank} - ${selectedAccount.product_name}`;
-
-    try {
-      const response = await workspaceFetch(mode==='CREDIT_CARD'?'/api/v1/card-statements':`${API_BASE}/ingest`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rows, accountName, accountId: selectedAccountId, sourceStatementId:savedStatement?.id||null, name:archive.name||file?.name?.replace(/\.pdf$/i,'')||'Credit-card statement',periodStart:archive.periodStart,periodEnd:archive.periodEnd, importNow: true }),
-      });
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to ingest transactions');
-      }
-
-      setMessage(data.message + (mode==='CREDIT_CARD'?' Open Documents & statements to classify card detail and link the bank bill.':' Review suggested categories, or open Insights to explore the imported transactions.'));
-      setSuggestionIds(data.transactionIds||[]);setShowSuggestions(Boolean(data.transactionIds?.length));
-      setRows([]);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to ingest transactions');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const unclearRows = rows.filter(row => (Number(row.debit || 0) > 0) === (Number(row.credit || 0) > 0)).length;
-  const canIngest = rows.length > 0 && !!selectedAccount && !loading && unclearRows === 0;
-
-  return (
-    <div className="min-h-screen bg-gray-50">
-      {viewOriginal&&savedStatement&&<StatementViewer id={savedStatement.id} onClose={()=>setViewOriginal(false)}/>}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">Statement Parser</h1>
-            <p className="mt-2 text-gray-600">
-              Upload a bank or credit-card PDF and review its rows. Card entries stay separate and enrich bank bill payments only after you link them.
-            </p>
-          </div>
-          <Link
-            href="/"
-            className="inline-flex items-center justify-center rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-          >
-            Back to Finance Tracker
-          </Link>
-        </div>
-
-        <div className="bg-white shadow rounded-lg p-6 space-y-6">
-          <label className="block text-sm font-medium text-gray-700">Statement type<select aria-label="Statement type" disabled={loading} value={mode} onChange={event=>{setMode(event.target.value);setRows([]);setSavedStatement(null);setFile(null);setSelectedAccountId('');setMessage(null);setError(null);setSuggestionIds([]);setShowSuggestions(false);}} className="mt-2 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-gray-900"><option value="BANK">Bank statement → cash ledger</option><option value="CREDIT_CARD">Credit-card statement → bill detail only</option></select></label>
-          {mode==='CREDIT_CARD'&&<p className="rounded-lg bg-blue-50 p-3 text-sm text-gray-700">Card purchases are kept separate from bank transactions. After import, link the statement to an existing Card bills debit under <Link href="/?tab=statements" className="text-blue-700 underline">Documents &amp; statements</Link>. Missing statement detail stays as card spending. Debit means purchases/fees; Credit means refunds, rewards or repayments.</p>}
-          {mode==='CREDIT_CARD'&&rows.some(row=>row.reviewAmount)&&<button type="button" disabled={loading} onClick={()=>setRows(current=>current.map(row=>row.reviewAmount&&!row.debit&&!row.credit?{...row,debit:row.reviewAmount,reviewAmount:undefined,reviewNote:'Unsigned amount set as purchase by your review choice. Check for refunds and repayments.'}:row))} className="rounded border border-amber-300 px-3 py-2 text-sm text-amber-900">Treat unsigned card amounts as purchases (review first)</button>}
-          {unclearRows > 0 && <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">{unclearRows} row(s) need a debit or credit amount before ingesting. Correct or discard uncertain rows; the parser does not guess unclear directions.</p>}
-          {rows.some(row => row.reviewNote) && <details className="text-sm text-amber-900"><summary className="cursor-pointer">Parser review notes</summary><ul className="mt-2 list-disc pl-5">{rows.map((row,index)=>row.reviewNote&&<li key={index}>Row {index+1}: {row.reviewNote}</li>)}</ul></details>}
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-            <div className="flex-1">
-              <label htmlFor="statement-file" className="block text-sm font-medium text-gray-700 mb-2">
-                {mode==='CREDIT_CARD'?'Credit-card statement PDF':'Bank statement PDF'}
-              </label>
-              <input
-                id="statement-file"
-                key={mode}
-                disabled={loading}
-                type="file"
-                accept="application/pdf,.pdf"
-                onChange={(event) => { setRows([]); setSavedStatement(null); setFile(event.target.files?.[0] ?? null); }}
-                className="block w-full text-sm text-gray-700"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={parseStatement}
-              disabled={loading || !file || !selectedAccount}
-              className="rounded-md bg-blue-600 px-4 py-2 text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loading ? 'Working...' : 'Parse'}
-            </button>
-          </div>
-
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
-            <div className="flex-1">
-              <label htmlFor="account-select" className="block text-sm font-medium text-gray-700 mb-2">
-                {mode==='CREDIT_CARD'?'Credit-card account':'Bank account'} (select before parsing) <span className="text-red-500">*</span>
-              </label>
-              <select
-                id="account-select"
-                disabled={loading}
-                value={selectedAccountId}
-                onChange={(event) => { setRows([]); setSavedStatement(null); setSelectedAccountId(event.target.value ? Number(event.target.value) : ''); }}
-                className="w-full min-w-[280px] rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-900 bg-white"
-                required
-              >
-                <option value="">-- Select existing account --</option>
-                {importableAccounts.map((account) => (
-                  <option key={account.account_id} value={account.account_id}>
-                    {accountLabel(account)}
-                  </option>
-                ))}
-              </select>
-              {importableAccounts.length === 0 && (
-                <p className="text-xs text-amber-600 mt-1">
-                  No matching accounts found. Create one on the dashboard first.
-                </p>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={loadAccounts}
-              className="rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-900 bg-white hover:bg-gray-50"
-            >
-              Refresh Accounts
-            </button>
-          </div>
-
-          <StatementArchiveOptions value={archive} onChange={setArchive} filename={file?.name}/>
-          {savedStatement&&<div className="flex flex-wrap items-center gap-3 rounded border border-green-200 bg-green-50 p-3 text-sm text-gray-900"><span>Original saved as <b>{savedStatement.name}</b>.</span><button onClick={()=>setViewOriginal(true)} className="text-blue-700 underline">View original</button><Link href="/?tab=statements" className="text-blue-700 underline">Statements library</Link></div>}
-          {error && (
-            <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-              {error}
-            </div>
-          )}
-
-          {message && (
-            <div className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
-              {message}
-            </div>
-          )}
-
-          <div className="overflow-x-auto">
-            <table className="min-w-full border-collapse">
-              <thead>
-                <tr className="bg-gray-50">
-                  {['Date', 'Description', 'Debit', 'Credit', 'Balance', 'Review'].map((heading) => (
-                    <th
-                      key={heading}
-                      className="border border-gray-200 px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-gray-500"
-                    >
-                      {heading}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="border border-gray-200 px-3 py-8 text-center text-sm text-gray-500">
-                      Upload and parse a statement to preview transactions here.
-                    </td>
-                  </tr>
-                ) : (
-                  rows.map((row, index) => (
-                    <tr key={`${row.date}-${index}`}>
-                      {(['date', 'description', 'debit', 'credit', 'balance'] as const).map((field) => (
-                        <td key={field} className="border border-gray-200 p-0">
-                          <input
-                            value={row[field]}
-                            onChange={(event) => updateRow(index, field, event.target.value)}
-                            className="w-full min-w-[120px] border-0 bg-yellow-50 px-3 py-2 text-sm text-gray-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                          />
-                        </td>
-                      ))}
-                      <td className="border border-gray-200 px-3 py-2"><button type="button" disabled={loading} aria-label={`Discard parsed row ${index + 1}`} onClick={() => setRows(current => current.filter((_, rowIndex) => rowIndex !== index))} className="text-sm font-medium text-red-700 hover:underline">Discard row</button></td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={downloadCsv}
-              disabled={rows.length === 0}
-              className="rounded-md border border-gray-300 px-4 py-2 text-sm text-gray-900 bg-white hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              Download CSV
-            </button>
-            <button
-              type="button"
-              onClick={ingestRows}
-              disabled={!canIngest}
-              className="rounded-md bg-green-600 px-4 py-2 text-sm text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-60"
-              title={!selectedAccount ? 'Select an account first' : undefined}
-            >
-              {mode==='CREDIT_CARD'?'Save separate card entries':'Import reviewed transactions'}
-            </button>
-          </div>
-        </div>
-      </div>
-      {suggestionIds.length>0&&<button type="button" onClick={()=>setShowSuggestions(true)} className="m-4 rounded border border-blue-300 px-4 py-2 text-sm text-blue-700">Review imported narration suggestions</button>}
-      {showSuggestions&&<ImportTagSuggestions transactionIds={suggestionIds} onClose={()=>setShowSuggestions(false)}/>}
-    </div>
-  );
+import {apiClient} from '../lib/api';
+import {FinancialAccount} from '../types';
+type StatementRow={date:string;description:string;debit:string;credit:string;balance:string;reviewNote?:string;reviewAmount?:string};
+type Item={id:string;file:File;name:string;periodStart:string;periodEnd:string;state:'queued'|'parsing'|'review'|'importing'|'imported'|'parse-error'|'import-error';rows:StatementRow[];statement:any;error:string;notice:string;rowCount:number};
+const field='rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900';
+const button=field+' disabled:opacity-50';
+const label=(account:FinancialAccount)=>`${account.instrument?.instrumentDisplayName||account.product_name} — ${account.bank}${account.is_active?'':' · Closed'}`;
+export default function StatementParserPage(){
+ const [mode,setMode]=useState('BANK'),[accountId,setAccountId]=useState<number|''>(''),[accounts,setAccounts]=useState<FinancialAccount[]>([]),[accountError,setAccountError]=useState('');
+ const [items,setItems]=useState<Item[]>([]),[selectedId,setSelectedId]=useState(''),[archive,setArchive]=useState(emptyArchiveChoice),[busy,setBusy]=useState(false),[stopping,setStopping]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[showReview,setShowReview]=useState(false),[viewing,setViewing]=useState<string|null>(null),[progress,setProgress]=useState('');
+ const itemsRef=useRef<Item[]>([]),operation=useRef(false),stop=useRef(false),mounted=useRef(true),controller=useRef<AbortController|null>(null),fileInput=useRef<HTMLInputElement>(null),initialAccount=useRef<number|null>(null);
+ function updateItems(update:(current:Item[])=>Item[]){if(!mounted.current)return;const next=update(itemsRef.current);itemsRef.current=next;setItems(next);}
+ function patch(id:string,values:Partial<Item>){updateItems(current=>current.map(item=>item.id===id?{...item,...values}:item));}
+ async function loadAccounts(){setAccountError('');try{const data=await apiClient.getAccounts();if(!mounted.current)return;setAccounts(data.accounts);if(initialAccount.current&&data.accounts.some((account:FinancialAccount)=>account.account_id===initialAccount.current)){setAccountId(initialAccount.current);initialAccount.current=null;}}catch(e){if(mounted.current)setAccountError(e instanceof Error?e.message:'Could not load accounts.');}}
+ useEffect(()=>{mounted.current=true;const params=new URLSearchParams(window.location.search);if(params.get('type')==='credit-card')setMode('CREDIT_CARD');const supplied=Number(params.get('accountId'));if(Number.isSafeInteger(supplied)&&supplied>0)initialAccount.current=supplied;void loadAccounts();return()=>{mounted.current=false;stop.current=true;controller.current?.abort();};},[]);
+ const available=useMemo(()=>accounts.filter(account=>mode==='CREDIT_CARD'?account.account_type==='CREDIT':account.account_type==='BANK'&&account.is_active),[accounts,mode]);
+ const account=available.find(value=>value.account_id===accountId),active=items.find(item=>item.id===selectedId)||items[0];
+ const parseable=(item:Item)=>item.state==='queued'||item.state==='parse-error';
+ const importable=(item:Item)=>(item.state==='review'||item.state==='import-error')&&statementRowsReady(item.rows);
+ const ready=items.filter(importable).length,unparsed=items.filter(parseable).length,completed=items.filter(item=>item.state==='imported').length;
+ function clearContext(next:()=>void){if(busy)return;if(items.length&&!window.confirm('Clear this file queue to switch instruments? Imported entries and saved originals will remain in the workspace.'))return;updateItems(()=>[]);setSelectedId('');setNotice('');setError('');setArchive(emptyArchiveChoice());if(fileInput.current)fileInput.current.value='';next();}
+ function addFiles(files:FileList|null){if(!files||busy)return;const current=itemsRef.current,added:Item[]=[],problems:string[]=[];
+  for(const file of Array.from(files)){
+   if(current.length+added.length>=MAX_BATCH_FILES){problems.push(`Upload up to ${MAX_BATCH_FILES} files per queue.`);break;}
+   if(file.size===0||file.size>MAX_PDF_BYTES||!(/\.pdf$/i.test(file.name)||file.type==='application/pdf')){problems.push(`${file.name}: choose a nonempty PDF up to 10 MB.`);continue;}
+   if([...current,...added].some(item=>item.file.name===file.name&&item.file.size===file.size&&item.file.lastModified===file.lastModified))continue;
+   added.push({id:crypto.randomUUID(),file,name:file.name.replace(/\.pdf$/i,'').slice(0,150),periodStart:'',periodEnd:'',state:'queued',rows:[],statement:null,error:'',notice:'',rowCount:0});
+  }
+  updateItems(values=>[...values,...added]);if(!selectedId&&added.length)setSelectedId(added[0].id);setError(problems.join(' '));setNotice('');if(fileInput.current)fileInput.current.value='';
+ }
+ async function run(phase:'parse'|'import'){
+  if(operation.current||!account)return;operation.current=true;stop.current=false;setBusy(true);setStopping(false);setError('');setNotice('');
+  const request=new AbortController();controller.current=request;const workspace=sessionStorage.getItem(WORKSPACE_STORAGE),target=account.account_id,statementType=mode,saveOriginal=archive.saveOriginal;
+  const pinned=()=>mounted.current&&!stop.current&&!request.signal.aborted&&sessionStorage.getItem(WORKSPACE_STORAGE)===workspace;
+  try{
+   const result=await runStatementBatch({items:itemsRef.current,eligible:phase==='parse'?parseable:importable,shouldContinue:pinned,
+    onStart:(item,index,total)=>{patch(item.id,{state:phase==='parse'?'parsing':'importing',error:''});if(mounted.current)setProgress(`${phase==='parse'?'Parsing':'Importing'} ${index} of ${total} · ${item.file.name}`);},
+    process:async(item:Item)=>{
+     if(request.signal.aborted||sessionStorage.getItem(WORKSPACE_STORAGE)!==workspace)throw new Error('The selected workspace changed. Reopen the upload page.');
+     if(phase==='parse'){
+      const form=new FormData();form.set('file',item.file);form.set('accountId',String(target));form.set('saveOriginal',String(saveOriginal));form.set('name',item.name);form.set('periodStart',item.periodStart);form.set('periodEnd',item.periodEnd);
+      const response=await workspaceFetch(statementType==='CREDIT_CARD'?'/api/credit-card-parser/upload':'/api/statement-parser/upload',{method:'POST',body:form,signal:request.signal});const data=await response.json();if(data.statement)patch(item.id,{statement:data.statement});if(!response.ok)throw new Error(data.error||'Could not parse this file.');const rows=Array.isArray(data)?data:data.rows;if(!Array.isArray(rows)||!rows.length)throw new Error('No supported rows were found in this PDF.');return {...data,rows};
+     }
+     const response=await workspaceFetch(statementType==='CREDIT_CARD'?'/api/v1/card-statements':'/api/statement-parser/ingest',{method:'POST',signal:request.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({rows:item.rows,accountId:target,accountName:label(account),sourceStatementId:item.statement?.id||null,name:item.name,periodStart:item.periodStart,periodEnd:item.periodEnd,importNow:true})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not import this file.');return data;
+    },
+    onSuccess:(item,data)=>{if(phase==='parse')patch(item.id,{state:'review',rows:data.rows,rowCount:data.rows.length,statement:data.statement||itemsRef.current.find(value=>value.id===item.id)?.statement||null,notice:'Parsed. Review the rows before importing.'});else patch(item.id,{state:'imported',rows:[],notice:data.message||`Imported ${data.count||0} entries; skipped ${data.skipped||0} duplicates.`});},
+    onError:(item,err)=>patch(item.id,{state:phase==='parse'?'parse-error':'import-error',error:err instanceof Error?err.message:'This file could not be processed. Retry is protected against duplicate imports.'}),
+   });
+   if(!mounted.current)return;
+   setNotice(`${phase==='parse'?'Parsed':'Imported'} ${result.succeeded} file(s). ${result.failed} failed; ${result.remaining} not processed yet. ${phase==='parse'?'Review each file, then import the ready files.':'Successful files stay saved. Pending narrations are available under Tags & rules.'}`);
+   if(phase==='parse'){const first=itemsRef.current.find(item=>item.state==='review');if(first)setSelectedId(first.id);}
+   if(phase==='import'&&result.succeeded>0)setShowReview(true);
+  }finally{operation.current=false;if(mounted.current){setBusy(false);setStopping(false);setProgress('');}controller.current=null;}
+ }
+ async function downloadCsv(){if(!active?.rows.length)return;try{const response=await workspaceFetch('/api/statement-parser/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(active.rows)});if(!response.ok)throw new Error('Could not export these rows.');const url=URL.createObjectURL(await response.blob()),anchor=document.createElement('a');anchor.href=url;anchor.download=active.name+'.csv';anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(e){setError(e instanceof Error?e.message:'CSV export failed.');}}
+ function editRow(index:number,field:keyof StatementRow,value:string){if(!active)return;patch(active.id,{rows:active.rows.map((row,number)=>number===index?{...row,[field]:value}:row)});}
+ const unclear=active?.rows.filter(row=>!statementRowsReady([row])).length||0;
+ return <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 text-gray-900 sm:px-6">
+  <header className="flex flex-wrap items-start justify-between gap-4"><div><h1 className="text-3xl font-bold">Upload statements</h1><p className="mt-2 max-w-3xl text-sm text-gray-500">Select one bank account or credit card, then upload multiple PDFs. Each file keeps its own original, reviewed rows and import status. Card detail stays separate from bank spending.</p></div><Link href="/" className={button}>Back to Finance Tracker</Link></header>
+  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 p-4"><p className="text-sm text-gray-600">Already imported? Finish saved narrations anytime, including entries from earlier uploads.</p><Link href="/?tab=tags#narration-review" className="text-sm font-semibold text-blue-700 underline">Resume narration review →</Link></div>
+  <section className="space-y-5 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm"><div className="grid gap-4 sm:grid-cols-2"><label className="text-sm font-medium">Statement type<select aria-label="Statement type" value={mode} disabled={busy} onChange={event=>clearContext(()=>{setMode(event.target.value);setAccountId('');})} className={field+' mt-2 w-full'}><option value="BANK">Bank statement → cash ledger</option><option value="CREDIT_CARD">Credit-card statement → bill detail only</option></select></label><label className="text-sm font-medium">Instrument / account<select id="account-select" aria-label="Statement instrument" value={accountId} disabled={busy} onChange={event=>clearContext(()=>setAccountId(event.target.value?Number(event.target.value):''))} className={field+' mt-2 w-full'}><option value="">Select an existing account</option>{available.map(value=><option key={value.account_id} value={value.account_id}>{label(value)}</option>)}</select></label></div>
+   {accountError&&<p role="alert" className="text-sm text-red-700">{accountError}</p>}<button type="button" disabled={busy} onClick={()=>void loadAccounts()} className="text-sm text-blue-700 underline">Refresh accounts</button>
+   <label className="block rounded-xl border-2 border-dashed border-gray-300 p-5 text-sm font-medium">Choose statement PDFs<input ref={fileInput} aria-label="Statement PDFs" id="statement-file" type="file" multiple accept="application/pdf,.pdf" disabled={busy||!account} onChange={event=>addFiles(event.target.files)} className="mt-3 block w-full text-sm"/><span className="mt-2 block text-xs font-normal text-gray-500">Up to {MAX_BATCH_FILES} PDFs per queue, 10 MB each. You can add more files to this queue. Files waiting to be imported stay only on this page; imported entries remain available in the workspace.</span></label>
+   <fieldset disabled={busy}><StatementArchiveOptions value={archive} onChange={setArchive} showMetadata={false}/></fieldset><p className="text-xs text-gray-500">The original-file setting applies to files parsed next. Names and periods are set per file below. Each PDF is processed separately; one failed file does not stop the batch.</p>
+   {mode==='CREDIT_CARD'&&<p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-600">After importing, complete narration classification here or later. Link each card report to its bank bill in <Link href="/?tab=statements" className="text-blue-700 underline">Documents &amp; statements</Link> to enrich spending without counting it twice.</p>}
+   <div className="flex flex-wrap gap-3"><button type="button" disabled={busy||!account||unparsed===0} onClick={()=>void run('parse')} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Parse {unparsed} queued files</button><button type="button" disabled={busy||!account||ready===0} onClick={()=>void run('import')} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Import {ready} reviewed / ready files</button><button type="button" disabled={busy||!account} onClick={()=>setShowReview(true)} className={button}>Review this instrument’s narrations</button>{busy&&<button type="button" disabled={stopping} onClick={()=>{stop.current=true;setStopping(true);}} className={button}>{stopping?'Stopping after current file…':'Stop after current file'}</button>}</div>
+   {progress&&<p role="status" className="text-sm text-blue-700">{progress}</p>}{error&&<p role="alert" className="break-words text-sm text-red-700">{error}</p>}{notice&&<p role="status" className="text-sm text-green-700">{notice}</p>}
+  </section>
+  {items.length>0&&<section className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">File queue · {items.length} files</h2><p className="text-sm text-gray-500">{completed} imported · {ready} ready · {unparsed} awaiting parse / retry</p></div><div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead><tr>{['File','Status','Rows','Action'].map(value=><th key={value} className="border-b border-gray-200 p-2 text-xs text-gray-500">{value}</th>)}</tr></thead><tbody>{items.map(item=><tr key={item.id} className={'border-b border-gray-200 '+(active?.id===item.id?'bg-blue-50':'')}><td className="max-w-sm break-words p-2"><button type="button" disabled={busy} onClick={()=>setSelectedId(item.id)} className="text-left font-medium text-blue-700">{item.file.name}</button>{item.error&&<p className="mt-1 text-xs text-red-700">{item.error}</p>}{item.notice&&<p className="mt-1 text-xs text-gray-500">{item.notice}</p>}</td><td className="whitespace-nowrap p-2">{item.state==='review'?(statementRowsReady(item.rows)?'Ready for review / import':'Needs amount review'):item.state.replace('-',' ')}</td><td className="p-2">{item.state==='imported'?item.rowCount:item.rows.length}</td><td className="p-2"><button type="button" disabled={busy} onClick={()=>{updateItems(values=>values.filter(value=>value.id!==item.id));if(selectedId===item.id)setSelectedId('');}} className="whitespace-nowrap text-xs text-red-700">Remove from queue</button></td></tr>)}</tbody></table></div></section>}
+  {active&&<section className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5"><div><h2 className="break-words text-lg font-semibold">Review: {active.file.name}</h2><p className="mt-1 text-xs text-gray-500">Select files above to review or edit them independently. Import uses your latest edited rows; file names and periods stay separate.</p></div><fieldset disabled={busy||active.state==='imported'||Boolean(active.statement)} className="grid gap-3 sm:grid-cols-3"><label className="text-xs">Display name<input aria-label="Queued statement name" maxLength={150} value={active.name} onChange={event=>patch(active.id,{name:event.target.value})} className={field+' mt-1 w-full'}/></label><label className="text-xs">Period start (optional)<input type="date" value={active.periodStart} max={active.periodEnd||undefined} onChange={event=>patch(active.id,{periodStart:event.target.value})} className={field+' mt-1 w-full'}/></label><label className="text-xs">Period end (optional)<input type="date" value={active.periodEnd} min={active.periodStart||undefined} onChange={event=>patch(active.id,{periodEnd:event.target.value})} className={field+' mt-1 w-full'}/></label></fieldset>
+   {active.statement&&<div className="flex flex-wrap items-center gap-3 rounded-lg bg-green-50 p-3 text-sm"><span>Original retained as <b>{active.statement.name}</b>. Rename saved originals in Statements.</span><button type="button" disabled={busy} onClick={()=>setViewing(active.statement.id)} className="text-blue-700 underline">View original</button></div>}
+   {active.state==='imported'?<p className="text-sm text-green-700">This file is imported. Its unfinished narrations are saved in <Link href="/?tab=tags#narration-review" className="underline">Narration review</Link>.</p>:active.rows.length>0?<>
+    {unclear>0&&<p role="alert" className="text-sm text-amber-900">{unclear} rows need one valid positive debit or credit. Correct or discard uncertain rows before importing this file.</p>}{active.rows.length>5000&&<p role="alert" className="text-sm text-amber-900">A file can import up to 5,000 reviewed rows. Split this statement into smaller files.</p>}
+    {mode==='CREDIT_CARD'&&active.rows.some(row=>row.reviewAmount)&&<button type="button" disabled={busy} onClick={()=>patch(active.id,{rows:active.rows.map(row=>row.reviewAmount&&!row.debit&&!row.credit?{...row,debit:row.reviewAmount,reviewAmount:undefined,reviewNote:'Unsigned amount set as a purchase by your review choice. Verify refunds and repayments.'}:row)})} className={button}>Treat unsigned amounts in this file as purchases (review first)</button>}
+    {active.rows.some(row=>row.reviewNote)&&<details className="text-xs text-amber-900"><summary>Parser review notes</summary><ul className="mt-2 list-disc pl-5">{active.rows.map((row,index)=>row.reviewNote&&<li key={index}>Row {index+1}: {row.reviewNote}</li>)}</ul></details>}
+    <div className="max-h-[520px] overflow-auto"><table className="w-full text-left text-sm"><thead className="sticky top-0 bg-gray-50"><tr>{['Date','Description','Debit','Credit','Balance','Review'].map(value=><th key={value} className="border border-gray-200 p-2 text-xs text-gray-500">{value}</th>)}</tr></thead><tbody>{active.rows.map((row,index)=><tr key={index}>{(['date','description','debit','credit','balance'] as const).map(key=><td key={key} className="border border-gray-200"><input aria-label={`Row ${index+1} ${key}`} disabled={busy} value={row[key]} onChange={event=>editRow(index,key,event.target.value)} className={'w-full border-0 bg-yellow-50 px-2 py-2 text-gray-900 '+(key==='description'?'min-w-[300px]':'min-w-[120px]')}/></td>)}<td className="border border-gray-200 p-2"><button type="button" disabled={busy} onClick={()=>patch(active.id,{rows:active.rows.filter((_,number)=>number!==index)})} className="text-xs text-red-700">Discard row</button></td></tr>)}</tbody></table></div><button type="button" disabled={busy} onClick={()=>void downloadCsv()} className={button}>Download this file’s reviewed CSV</button>
+   </>:<p className="text-sm text-gray-500">Parse this file to review its rows. Failed files can be retried with the Parse queued files button.</p>}
+  </section>}
+  {showReview&&<ImportTagSuggestions source={mode} accountId={accountId?Number(accountId):undefined} onClose={()=>setShowReview(false)}/>}{viewing&&<StatementViewer id={viewing} onClose={()=>setViewing(null)}/>}
+ </div>;
 }

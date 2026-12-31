@@ -660,6 +660,7 @@ model CardStatementLine {
  amount Decimal @db.Decimal(12,2)
  direction TransactionDirection
  fingerprint String
+ sourceDetails Json?
  tagId Int?
  hasTagOverride Boolean @default(false)
  statement CardStatement @relation(fields:[statementId],references:[id],onDelete:Cascade)

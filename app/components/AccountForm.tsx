@@ -2,7 +2,8 @@
 
 import { workspaceFetch } from '@/lib/workspaces/client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import {type AccountSuggestion,providerSuggestions,productSuggestions,matchingProviders,matchingProducts,matchingAccounts,suggestedAccountName} from '@/lib/accounts/suggestions';
 import { InvestmentType, InstrumentType, AccountType, FinancialAccount } from '../types';
 import { apiClient } from '../lib/api';
 
@@ -96,6 +97,10 @@ export default function AccountForm({
   isEdit = false,
   lockedKind,
 }: AccountFormProps) {
+  const suggestionId=useId();
+  const [savedSuggestions,setSavedSuggestions]=useState<AccountSuggestion[]>([]);
+  const [suggestionError,setSuggestionError]=useState('');
+  useEffect(()=>{const controller=new AbortController();workspaceFetch('/api/v1/accounts/suggestions',{signal:controller.signal}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error();if(!controller.signal.aborted)setSavedSuggestions(data.accounts||[]);}).catch(()=>{if(!controller.signal.aborted)setSuggestionError('Saved suggestions are unavailable. You can still enter your account details.');});return()=>controller.abort();},[]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -306,6 +311,11 @@ export default function AccountForm({
   };
 
   const kind = lockedKind ?? formData.kind;
+  const providers=providerSuggestions(kind,savedSuggestions),products=productSuggestions(kind,formData.bank,savedSuggestions);
+  const providerMatches=matchingProviders(providers,formData.bank).slice(0,5),productMatches=matchingProducts(products,formData.productName).slice(0,5);
+  const duplicateAccounts=matchingAccounts(kind,formData.bank,formData.productName,savedSuggestions,account?.account_id);
+  const displaySuggestion=suggestedAccountName(formData.bank,formData.productName);
+
 
   const title = (() => {
     if (lockedKind === InstrumentType.WALLET) {
@@ -317,7 +327,7 @@ export default function AccountForm({
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
       <div className="bg-white rounded-lg p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
-        <h3 className="text-lg font-semibold mb-4 text-gray-900">{title}</h3>
+        <h3 className="text-lg font-semibold mb-2 text-gray-900">{title}</h3><p className="mb-4 text-sm text-gray-500">Choose bank/provider and product suggestions, or enter your own details.</p>{suggestionError&&<p role="status" className="mb-3 text-xs text-gray-500">{suggestionError}</p>}
 
         {error && (
           <div className="mb-4 p-3 bg-red-100 border border-red-400 text-red-700 rounded">{error}</div>
@@ -351,6 +361,9 @@ export default function AccountForm({
               </label>
               <input
                 type="text"
+                aria-label={providerLabel(kind)}
+                list={suggestionId+'-providers'}
+                autoComplete="off"
                 value={formData.bank}
                 onChange={(e) => setField('bank', e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 bg-white"
@@ -365,30 +378,40 @@ export default function AccountForm({
                 }
                 required
               />
+              <datalist id={suggestionId+'-providers'}>{providers.map(value=><option key={value} value={value}/>)}</datalist>
+              {providerMatches.length>0&&<div className="mt-2 flex flex-wrap gap-1.5" aria-label="Provider suggestions">{providerMatches.map(value=><button type="button" key={value} disabled={loading} onClick={()=>setField('bank',value)} className="rounded-full border border-gray-200 px-2.5 py-1 text-xs text-blue-700 hover:bg-blue-50">{value}</button>)}</div>}
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Product / scheme *</label>
               <input
                 type="text"
+                aria-label="Product / scheme"
+                list={suggestionId+'-products'}
+                autoComplete="off"
                 value={formData.productName}
                 onChange={(e) => setField('productName', e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 bg-white"
                 placeholder={productPlaceholder(kind)}
                 required
               />
+              <datalist id={suggestionId+'-products'}>{products.map(value=><option key={value} value={value}/>)}</datalist>
+              {productMatches.length>0&&<div className="mt-2 flex flex-wrap gap-1.5" aria-label="Product suggestions">{productMatches.map(value=><button type="button" key={value} disabled={loading} onClick={()=>setField('productName',value)} className="rounded-full border border-gray-200 px-2.5 py-1 text-xs text-blue-700 hover:bg-blue-50">{value}</button>)}</div>}
             </div>
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Display name *</label>
               <input
                 type="text"
+                aria-label="Display name"
                 value={formData.displayName}
                 onChange={(e) => setField('displayName', e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-gray-900 bg-white"
                 placeholder="Name shown in your list"
                 required
               />
+              {displaySuggestion&&displaySuggestion!==formData.displayName&&<button type="button" disabled={loading} onClick={()=>setField('displayName',displaySuggestion)} className="mt-2 break-words text-left text-xs text-blue-700 underline">Use suggested name: {displaySuggestion}</button>}
+              {duplicateAccounts.length>0&&<p role="status" className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">{duplicateAccounts.length} account(s) already use this provider and product in this workspace: {duplicateAccounts.map(item=>item.displayName).join(', ')}. Use a distinct display name if this is another account.</p>}
             </div>
 
             {kind === InstrumentType.CREDIT_CARD && (

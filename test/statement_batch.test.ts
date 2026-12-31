@@ -16,6 +16,9 @@ describe('statement batch processing',()=>{
  it('keeps ambiguous, malformed and oversized files out of ready imports',()=>{
   expect(statementRowsReady([{debit:'1,000.00',credit:''}])).toBe(true);
   for(const row of [{debit:'10',credit:'10'},{debit:'',credit:''},{debit:'-10',credit:''},{debit:'10.001',credit:''},{debit:'NaN',credit:''}])expect(statementRowsReady([row])).toBe(false);
+  expect(statementRowsReady([{debit:'0.00',credit:''}])).toBe(false);
+  expect(statementRowsReady([{debit:'0.00',credit:''}],{allowZero:true})).toBe(true);
+  expect(statementRowsReady([{debit:'0.00',credit:'0.00'}],{allowZero:true})).toBe(false);
   expect(statementRowsReady(Array.from({length:5001},()=>({debit:'10',credit:''})))).toBe(false);
  });
 });

@@ -155,16 +155,16 @@ export const GET = withWorkspace(async (request: NextRequest, _routeContext: any
     };
   }
 
-  const accounts = await prisma.financialAccount.findMany({
+  const [accounts,goldRate] = await Promise.all([prisma.financialAccount.findMany({
     where,
     include: {
       product: { include: { bank: true } },
       emis: { where: { isActive: true } },
     },
     orderBy: { id: "asc" },
-  });
+  }),prisma.goldRate.findUnique({where:{id:1}})]);
 
-  const goldRate = await prisma.goldRate.findUnique({ where: { id: 1 } });
+
   const computed = await accountBalanceMap(prisma, accounts, goldRate?.perGram ?? null);
   return NextResponse.json({ accounts: accounts.map(account => mapAccount(account, computed.get(account.id)!)) });
 });

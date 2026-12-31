@@ -65,19 +65,19 @@ export const GET = withWorkspace(async (request: NextRequest, _routeContext: any
   if (fromDate) where.timestamp = { gte: new Date(fromDate) };
   if (toDate) where.timestamp = { ...(where.timestamp ?? {}), lte: new Date(toDate) };
 
-  const total = await prisma.transaction.count({ where });
-  const transactions = await prisma.transaction.findMany({
+  const [total,transactions,rules,channelRules]=await Promise.all([
+   prisma.transaction.count({where}),
+   prisma.transaction.findMany({
     where,
     orderBy: { timestamp: "desc" },
     take: limit,
     skip: offset,
     include: { paymentInstrument:true, account: { include: { product: { include: { bank: true } } } }, merchant: {include:{category:true}}, auditLabel:true, tagSelection:{include:{tag:true}} },
-  });
+  }),enabledRules(prisma),enabledChannelRules(prisma)]);
 
-  const rules=await enabledRules(prisma);
   const statements=await prisma.cardStatement.findMany({where:{billTransactionId:{in:transactions.map(t=>t.id)}},include:{lines:{include:{tag:true}}}});
   return NextResponse.json({
-    transactions: enrichCardBills(applyResolvedTags(transactions,rules,await enabledChannelRules(prisma)),statements,rules).map(mapTransaction),
+    transactions: enrichCardBills(applyResolvedTags(transactions,rules,channelRules),statements,rules).map(mapTransaction),
     pagination: { total, limit, offset },
   });
 });

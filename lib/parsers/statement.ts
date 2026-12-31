@@ -1,3 +1,4 @@
+import { parseKotakStatement } from './kotak-statement';
 import { InputError } from '../services/ledger-movements';
 import { lineX, type PdfLine } from './pdf-text';
 
@@ -25,6 +26,8 @@ export function normalizeStatementDate(value: string): string {
 }
 
 export function parseStatementLines(lines: PdfLine[]): StatementRow[] {
+  const kotak = parseKotakStatement(lines);
+  if (kotak) return kotak;
   const rows: StatementRow[] = [];
   let columns: { debit: number; credit: number; balance: number } | null = null;
   let lastDescriptionX = 0;

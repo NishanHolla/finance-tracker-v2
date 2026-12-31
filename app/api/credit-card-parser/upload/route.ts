@@ -3,7 +3,7 @@ import {withWorkspace} from '@/lib/workspaces/server';
 import {accountId,InputError} from '@/lib/services/ledger-movements';
 import {archiveStatement} from '@/lib/services/statement-library';
 import {extractPdfLines} from '@/lib/parsers/pdf-text';
-import {parseCreditCardLines} from '@/lib/parsers/credit-card';
+import {parseCreditCardStatement} from '@/lib/parsers/credit-card';
 export const runtime='nodejs';
 export const POST=withWorkspace(async(request,_context,{id,prisma})=>{
  if(Number(request.headers.get('content-length')||0)>11*1024*1024)throw new InputError('Choose a PDF up to 10 MB.');
@@ -11,8 +11,10 @@ export const POST=withWorkspace(async(request,_context,{id,prisma})=>{
  const account=await prisma.financialAccount.findUnique({where:{id:accountId(form.get('accountId'))},include:{product:true}});
  if(!account||account.product.type!=='CREDIT_CARD')throw new InputError('Choose a credit-card account in this workspace.');
  if(!(file instanceof File)||!file.size||file.size>10*1024*1024)throw new InputError('Choose a credit-card PDF up to 10 MB.');
- const rows=parseCreditCardLines(await extractPdfLines(new Uint8Array(await file.arrayBuffer())));
- if(!rows.length)throw new InputError('No supported card rows found. Text-based PDFs with complete dates are supported; image-only or unfamiliar layouts need another statement format.');
- const archived=form.get('saveOriginal')==='true'?await archiveStatement(prisma,id,{file,kind:'CREDIT_CARD',accountId:account.id,name:form.get('name'),periodStart:form.get('periodStart'),periodEnd:form.get('periodEnd')}):{};
- return NextResponse.json({rows,...archived},{headers:{'Cache-Control':'no-store'}});
+ const {rows,audit}=parseCreditCardStatement(await extractPdfLines(new Uint8Array(await file.arrayBuffer()),{colors:true}));
+ if(audit.issues.length)throw new InputError(audit.issues.join(' '));
+ if(audit.issuer!=='GENERIC'&&!audit.summary?.passed)throw new InputError('The statement summary could not be verified. This layout needs review before import.');
+ if(!rows.length&&!audit.emptyStatement)throw new InputError('No supported card rows found. Text-based PDFs with complete dates are supported; image-only or unfamiliar layouts need another statement format.');
+ const archived=form.get('saveOriginal')==='true'?await archiveStatement(prisma,id,{file,kind:'CREDIT_CARD',accountId:account.id,name:form.get('name'),periodStart:form.get('periodStart')||audit.period?.from,periodEnd:form.get('periodEnd')||audit.period?.to}):{};
+ return NextResponse.json({rows,audit,...archived},{headers:{'Cache-Control':'no-store'}});
 });

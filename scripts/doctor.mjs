@@ -56,6 +56,16 @@ async function database(){
    if(absent.length){report('FAIL','Application schema',`${absent.length} required tables missing. Run npm run db:migrate.`);return false;}
    return `${tables.length} expected tables present.`;
   });
+  await check('Saved document types',async()=>{
+   const source=await readFile(new URL('lib/storage/document-types.ts',root),'utf8');
+   const expected=[...source.matchAll(/\b([A-Z][A-Z0-9_]+):/g)].map(match=>match[1]);
+   const {rows}=await pool.query("SELECT pg_get_constraintdef(c.oid) AS definition FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid JOIN pg_namespace n ON n.oid=t.relnamespace WHERE n.nspname='public' AND t.relname='uploaded_statements' AND c.conname='uploaded_statement_kind_check'");
+   const definition=rows[0]?.definition||'';
+   const allowed=new Set([...definition.matchAll(/'([A-Z][A-Z0-9_]+)'/g)].map(match=>match[1]));
+   const absent=expected.filter(kind=>!allowed.has(kind));
+   if(!definition||absent.length){report('FAIL','Saved document types','The document-kind constraint is missing or outdated. Run npm run db:migrate.');return false;}
+   return `${expected.length} supported document types accepted.`;
+  });
   await check('Database migrations',async()=>{
    const expected=(await readdir(new URL('prisma/migrations/',root),{withFileTypes:true})).filter(entry=>entry.isDirectory()).map(entry=>entry.name);
    const {rows}=await pool.query('SELECT migration_name, finished_at, rolled_back_at FROM public._prisma_migrations');

@@ -1,4 +1,6 @@
 import {InputError,accountId} from '../services/ledger-movements';
+import {tagCatalogRows} from '../tags/catalog';
+import {narrationRows} from '../services/narration-rows';
 import {enabledRules} from '../tags/service';
 import {resolveTag,orderedRules} from '../tags/resolve';
 import {SPENDING_CHANNELS,normalizeChannelPhrase,resolveSpendingChannel,channelRuleEligible,orderedChannelRules} from './resolve';
@@ -10,9 +12,13 @@ function values(body:any){
  const direction=body.direction||'DEBIT';if(!['DEBIT','CREDIT','BOTH'].includes(direction))throw new InputError('Choose debit, refunds or both.');
  return {channel:body.channel,phrase,normalizedPhrase,direction,enabled:body.enabled!==false};
 }
-async function contextRows(db:any){const rules=orderedRules(await enabledRules(db));const rows=await db.transaction.findMany({where:{source:'BANK_STATEMENT',status:'POSTED'},include:{tagSelection:{include:{tag:true}},auditLabel:true,paymentInstrument:true,account:{include:{product:true}}},orderBy:{timestamp:'desc'}});return rows.map((row:any)=>({...row,effectiveTag:resolveTag(row,rules)}));}
-export async function previewChannelRule(db:any,body:any){
- const data=values(body),rules=await enabledChannelRules(db),rows=await contextRows(db);
+async function contextRows(db:any,userId:number){
+ const [{rules:catalogRules},rows]=await Promise.all([tagCatalogRows(db,userId),narrationRows(db,userId,{source:'BANK',accountId:null})]);
+ const rules=orderedRules(catalogRules);
+ return rows.reverse().map(row=>({...row,effectiveTag:resolveTag(row,rules)}));
+}
+export async function previewChannelRule(db:any,body:any,userId:number){
+ const data=values(body),[rules,rows]=await Promise.all([enabledChannelRules(db),contextRows(db,userId)]);
  const currentId=body.transactionId?accountId(body.transactionId):null;
  if(currentId&&!rows.some((r:any)=>r.id===currentId))throw new InputError('Transaction not found in this workspace.',404);
  const candidate={...data,id:Number.MAX_SAFE_INTEGER,updatedAt:new Date()};
@@ -41,7 +47,7 @@ export async function changeChannelRules(db:any,userId:number,body:any){
   const raw=await tx.transaction.findUnique({where:{id:accountId(body.transactionId)},include:{tagSelection:{include:{tag:true}},auditLabel:true}});
   const current=raw&&raw.source==='BANK_STATEMENT'&&raw.status==='POSTED'?{...raw,effectiveTag:resolveTag(raw,orderedRules(await enabledRules(tx)))}:null;
   if(!current||!channelRuleEligible(current))throw new InputError('Choose an eligible bank outflow or spending refund.');
-  const preview=await previewChannelRule(tx,body);if(!data.enabled||!preview.currentWillApply)throw new InputError('The rule must match and take precedence for this entry. Choose a more specific phrase or use an individual correction.');
+  const preview=await previewChannelRule(tx,body,userId);if(!data.enabled||!preview.currentWillApply)throw new InputError('The rule must match and take precedence for this entry. Choose a more specific phrase or use an individual correction.');
  }
  let rule;
  if(body.id)rule=await tx.narrationChannelRule.update({where:{id:accountId(body.id)},data});

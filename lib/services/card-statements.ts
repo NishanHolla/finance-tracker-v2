@@ -1,44 +1,60 @@
+import {Prisma} from '@prisma/client';
+import {cardSourceDetails} from '../parsers/card-source-details';
 import {createHash} from 'node:crypto';
-import {accountId,InputError,positiveMoney} from './ledger-movements';
+import {accountId,InputError} from './ledger-movements';
 import {normalizeStatementDate} from '../parsers/statement';
 import {calculateTxnId} from '../utils/transaction-id';
 import {statementPeriod,displayStatementName} from './statement-library';
-import {enabledRules,changeTags} from '../tags/service';
+import {enabledRules,changeTagsInTransaction} from '../tags/service';
 import {isStandardTag,normalizeNarration,tagAcceptsDirection} from '../tags/constants';
 import {orderedRules,resolveTag,protectedCategory} from '../tags/resolve';
 import {resolveCardLine} from './card-breakdown';
 
 export async function importCardStatement(db:any,userId:number,body:any){
  const cardId=accountId(body.accountId);
- if(!Array.isArray(body.rows)||!body.rows.length||body.rows.length>5000)throw new InputError('Review between 1 and 5,000 card entries.');
+ const period=statementPeriod(body.periodStart,body.periodEnd);
+ const empty=body.emptyStatement===true&&Array.isArray(body.rows)&&body.rows.length===0&&period.periodStart&&period.periodEnd;
+ if(!Array.isArray(body.rows)||(!body.rows.length&&!empty)||body.rows.length>5000)throw new InputError('Review up to 5,000 card entries, or a confirmed zero-activity statement with its period.');
+ if(body.rows.some((row:{sourceDetails?:unknown})=>row?.sourceDetails)&&!Prisma.dmmf.datamodel.models.find(model=>model.name==='CardStatementLine')?.fields.some(field=>field.name==='sourceDetails'))throw new InputError('The server is using an outdated database client. Run npm run db:generate, restart the Finance Tracker server, then retry the import.',503);
  const occurrences=new Map<string,number>();
  const entries=body.rows.map((row:any)=>{
   if(typeof row?.description!=='string'||!row.description.trim()||row.description.length>4000)throw new InputError('Each card entry needs a description up to 4,000 characters.');
-  const debit=String(row.debit||'').replace(/,/g,''),credit=String(row.credit||'').replace(/,/g,'');
-  for(const amount of [debit,credit])if(amount&&!/^\d{1,10}(\.\d{1,2})?$/.test(amount))throw new InputError('Use positive INR amounts with up to two decimal places.');
-  if((Number(debit)>0)===(Number(credit)>0))throw new InputError('Each card entry needs exactly one debit or credit.');
-  const direction=Number(debit)>0?'DEBIT':'CREDIT',amount=positiveMoney(Number(debit)>0?debit:credit),timestamp=new Date(normalizeStatementDate(row.date)+'T00:00:00Z'),description=row.description.trim();
+  const debit=String(row.debit??'').replace(/,/g,''),credit=String(row.credit??'').replace(/,/g,'');
+  for(const amount of [debit,credit])if(amount&&!/^\d{1,10}(\.\d{1,2})?$/.test(amount))throw new InputError('Use non-negative INR amounts with up to two decimal places.');
+  if(Boolean(debit)===Boolean(credit))throw new InputError('Each card entry needs exactly one debit or credit.');
+  const direction=debit!==''?'DEBIT':'CREDIT',amount=new Prisma.Decimal(debit!==''?debit:credit),timestamp=new Date(normalizeStatementDate(row.date)+'T00:00:00Z'),description=row.description.trim();
   const base=calculateTxnId({date:timestamp,direction,amount:amount.toString(),description});
   const occurrence=(occurrences.get(base)||0)+1;occurrences.set(base,occurrence);
-  return {timestamp,description,amount,direction,fingerprint:`${base}:${occurrence}`};
+  return {timestamp,description,amount,direction,fingerprint:`${base}:${occurrence}`,...(row.sourceDetails?{sourceDetails:cardSourceDetails(row.sourceDetails)}:{})};
  });
  const unique=[...new Map(entries.map((entry:any)=>[entry.fingerprint,entry])).values()] as any[];
- const dedupeKey=createHash('sha256').update(JSON.stringify([userId,cardId,unique.map(e=>e.fingerprint).sort()])).digest('hex');
+ const dedupeKey=createHash('sha256').update(JSON.stringify([userId,cardId,unique.map(e=>e.fingerprint).sort(),...(!unique.length?[period.periodStart,period.periodEnd]:[])])).digest('hex');
  const name=displayStatementName(body.name,'Credit-card statement');
- const period=statementPeriod(body.periodStart,body.periodEnd);
  return db.$transaction(async(tx:any)=>{
   await tx.$queryRaw`SELECT id FROM public.users WHERE id = ${userId} FOR UPDATE`;
   const account=await tx.financialAccount.findUnique({where:{id:cardId},include:{product:true}});
   if(!account||account.product.type!=='CREDIT_CARD')throw new InputError('Choose a credit-card account in this workspace.');
   if(body.sourceStatementId){const source=await tx.uploadedStatement.findUnique({where:{id:body.sourceStatementId}});if(!source||source.kind!=='CREDIT_CARD'||source.status!=='READY'||source.accountId!==cardId)throw new InputError('Choose an original PDF linked to this credit card.');}
+  const sourceOwner=body.sourceStatementId?await tx.cardStatement.findUnique({where:{sourceStatementId:body.sourceStatementId}}):null;
   const existing=await tx.cardStatement.findUnique({where:{dedupeKey}});
-  if(existing){
+  if(existing&&!sourceOwner){
    if(body.sourceStatementId&&!existing.sourceStatementId)await tx.cardStatement.update({where:{id:existing.id},data:{sourceStatementId:body.sourceStatementId}});
-   return {statementId:existing.id,reused:true,count:0,message:'This exact set of card entries is already imported. Bank spending is unchanged.'};
+   return {statementId:existing.id,reused:true,count:0,skipped:unique.length,message:`Imported 0 entries; skipped ${unique.length} duplicates already saved for this card. Bank spending is unchanged.`};
   }
-  const statement=await tx.cardStatement.create({data:{userId,accountId:cardId,name,dedupeKey,...period,sourceStatementId:body.sourceStatementId||null}});
-  await tx.cardStatementLine.createMany({data:unique.map(entry=>({...entry,statementId:statement.id}))});
-  return {statementId:statement.id,reused:false,count:unique.length,message:`Saved ${unique.length} separate card entries. Link this statement to a bank bill under Documents & statements to enrich its spending breakdown.`};
+  // Occurrence suffixes preserve distinct, identical-looking rows printed within one statement.
+  // The workspace lock serialises this check and insert, including concurrent retries.
+  const saved=unique.length?await tx.cardStatementLine.findMany({where:{fingerprint:{in:unique.map(entry=>entry.fingerprint)},statement:{accountId:cardId}},select:{fingerprint:true,statementId:true}}):[];
+  const savedFingerprints=new Set(saved.map((entry:{fingerprint:string})=>entry.fingerprint));
+  const pending=unique.filter(entry=>!savedFingerprints.has(entry.fingerprint));
+  const skipped=unique.length-pending.length;
+  if(!pending.length&&!empty){
+   return {statementId:sourceOwner?.id||existing?.id||saved[0]?.statementId,reused:true,count:0,skipped,message:`Imported 0 entries; skipped ${skipped} duplicates already saved for this card. Bank spending is unchanged.`};
+  }
+  // Reuse the report for a retained PDF instead of violating its one-report constraint.
+  // Appending leaves existing classifications and bill links intact.
+  const statement=sourceOwner||existing||await tx.cardStatement.create({data:{userId,accountId:cardId,name,dedupeKey,...period,sourceStatementId:body.sourceStatementId||null}});
+  if(pending.length)await tx.cardStatementLine.createMany({data:pending.map(entry=>({...entry,statementId:statement.id}))});
+  return {statementId:statement.id,reused:pending.length===0,count:pending.length,skipped,message:`Imported ${pending.length} entries; skipped ${skipped} duplicates already saved for this card. Bank spending is unchanged.${pending.length?' Link or review the statement under Documents & statements to enrich its spending breakdown.':''}`};
  },{timeout:30000});
 }
 export async function linkCardStatement(db:any,userId:number,body:any){
@@ -82,7 +98,7 @@ export async function classifyCardLine(db:any,userId:number,lineId:number,body:a
    const affected=matches.filter((r:any)=>(!r.hasTagOverride&&resolveCardLine(r,ordered).effectiveTag.tagRuleId===candidate.id)||r.id===line.id).length;
    return {matches:matches.length,affected,exceptions:matches.filter((r:any)=>r.hasTagOverride&&r.id!==line.id).length};
   }
-  await changeTags({$transaction:(run:any)=>run(tx)},userId,{action:'saveRule',tagId:tag.id,phrase,direction:line.direction});
+  await changeTagsInTransaction(tx,userId,{action:'saveRule',tagId:tag.id,phrase,direction:line.direction});
   await tx.cardStatementLine.update({where:{id:line.id},data:{tagId:null,hasTagOverride:false}});
   return {success:true};
  },{timeout:30000});

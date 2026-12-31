@@ -1,3 +1,5 @@
+import {tagCatalogRows} from './catalog';
+import {narrationRows} from '../services/narration-rows';
 import {accountId,InputError} from '../services/ledger-movements';
 import {DEFAULT_TAGS,TAG_KINDS,isStandardTag,normalizeNarration,tagAcceptsDirection} from './constants';
 import {applyResolvedTags,orderedRules,resolveTag,protectedCategory} from './resolve';
@@ -17,10 +19,13 @@ export async function ensureDefaultTags(db:any,userId:number) {
   await tx.user.update({where:{id:userId},data:{tagsInitialized:true}});
  },{timeout:30000,maxWait:15000});
 }
-export async function tagsCatalog(db:any,userId:number) {
- await ensureDefaultTags(db,userId);
- const [tags,rules]=await Promise.all([db.tag.findMany({orderBy:{name:'asc'}}),db.narrationTagRule.findMany({include:{tag:true},orderBy:{updatedAt:'desc'}})]);
- return {tags:tags.filter(isStandardTag),rules};
+export async function tagsCatalog(db:any,userId:number,includeLegacy=false) {
+ let {tags,rules}=await tagCatalogRows(db,userId);
+ if(!DEFAULT_TAGS.every(tag=>tags.some(existing=>existing.name===tag.name&&existing.kind===tag.kind))){
+  await ensureDefaultTags(db,userId);
+  ({tags,rules}=await tagCatalogRows(db,userId));
+ }
+ return {tags:includeLegacy?tags:tags.filter(isStandardTag),rules};
 }
 export async function enabledRules(db:any) {return db.narrationTagRule.findMany({where:{enabled:true},include:{tag:true}});}
 function tagValues(body:any) {
@@ -45,14 +50,15 @@ async function ownedTransaction(db:any,id:any) {
  return row;
 }
 function checkDirection(tag:any,direction:string) {if(direction!=='BOTH'&&!tagAcceptsDirection(tag.kind,direction))throw new InputError('This tag does not apply to that payment direction.');}
-export async function previewRule(db:any,body:any) {
+export async function previewRule(db:any,body:any,userId:number) {
  if(!body||typeof body!=='object'||Array.isArray(body))throw new InputError('Provide a narration rule.');
  const values=ruleValues(body);
- const tag=body.tagId?await ownedTag(db,body.tagId):{id:-1,name:body.tagName||'Preview tag',kind:body.kind||'SPENDING',color:'#6366f1'};
+ const [{tags,rules:existing},rows]=await Promise.all([tagCatalogRows(db,userId),narrationRows(db,userId,{source:'BANK',accountId:null})]);
+ const tag=body.tagId?tags.find(tag=>tag.id===accountId(body.tagId)):{id:-1,name:body.tagName||'Preview tag',kind:body.kind||'SPENDING',color:'#6366f1'};
+ if(!tag)throw new InputError('Tag not found in this workspace.',404);
  if(!Object.hasOwn(TAG_KINDS,tag.kind))throw new InputError('Invalid tag type.');
  checkDirection(tag,values.direction);
- const rows=await db.transaction.findMany({where:{source:'BANK_STATEMENT',status:'POSTED'},include:{tagSelection:{include:{tag:true}},auditLabel:true,account:{include:{product:true}}},orderBy:{timestamp:'desc'}});
- const existing=await enabledRules(db);
+ rows.reverse();
  const candidate={...values,id:Number.MAX_SAFE_INTEGER,tagId:tag.id,tag,updatedAt:new Date()};
  const filtered=existing.filter((r:any)=>r.id!==Number(body.ruleId)&&!(r.normalizedPhrase===values.normalizedPhrase&&r.direction===values.direction));
  const rules=orderedRules([...filtered,candidate]);
@@ -71,8 +77,13 @@ export async function previewRule(db:any,body:any) {
 export async function changeTags(db:any,userId:number,body:any) {
  if(!body||typeof body!=='object'||Array.isArray(body))throw new InputError('Provide a tag action.');
  return db.$transaction(async(tx:any)=>{
-  // Serialize catalogue and rule edits within this workspace.
   await tx.$queryRaw`SELECT id FROM public.users WHERE id = ${userId} FOR UPDATE`;
+  return changeTagsInTransaction(tx,userId,body);
+ },{timeout:30000});
+}
+// Call only after taking the workspace write lock in the surrounding transaction.
+export async function changeTagsInTransaction(tx:any,userId:number,body:any) {
+ if(!body||typeof body!=='object'||Array.isArray(body))throw new InputError('Provide a tag action.');
   if(['createTag','updateTag','deleteTag'].includes(body.action)||body.newTag)throw new InputError('Choose a fixed category and subcategory; custom tags are no longer supported.');
   if(body.action==='createTag')return {tag:await tx.tag.create({data:{userId,...tagValues(body)}})};
   if(body.action==='updateTag') {
@@ -114,14 +125,13 @@ export async function changeTags(db:any,userId:number,body:any) {
   else rule=await tx.narrationTagRule.create({data:{userId,tagId:tag.id,...values}});
   if(current)await tx.transactionTagSelection.deleteMany({where:{transactionId:current.id}});
   return {success:true,tag,rule};
- },{timeout:30000});
+
 }
+
 export async function tagsOverview(db:any,userId:number) {
- await ensureDefaultTags(db,userId);
- const [tags,rules,rows]=await Promise.all([
-  db.tag.findMany({orderBy:{name:'asc'}}),db.narrationTagRule.findMany({include:{tag:true},orderBy:{updatedAt:'desc'}}),
-  db.transaction.findMany({where:{source:'BANK_STATEMENT',status:'POSTED'},include:{tagSelection:{include:{tag:true}},auditLabel:true}}),
- ]);
+ const [{tags,rules},rows]=await Promise.all([tagsCatalog(db,userId,true),narrationRows(db,userId,{source:'BANK',accountId:null})]);
  const resolved=applyResolvedTags(rows,rules);
- return {tags:tags.map((tag:any)=>({...tag,transactions:resolved.filter(r=>r.effectiveTag.tagId===tag.id).length})),rules:rules.map((rule:any)=>({...rule,transactions:resolved.filter(r=>r.effectiveTag.tagRuleId===rule.id).length})),total:rows.length};
+ const tagCounts=new Map<number,number>(),ruleCounts=new Map<number,number>();
+ for(const row of resolved){const {tagId,tagRuleId}=row.effectiveTag;if(tagId!=null)tagCounts.set(tagId,(tagCounts.get(tagId)||0)+1);if(tagRuleId!=null)ruleCounts.set(tagRuleId,(ruleCounts.get(tagRuleId)||0)+1);}
+ return {tags:tags.map(tag=>({...tag,transactions:tagCounts.get(tag.id)||0})),rules:rules.map(rule=>({...rule,transactions:ruleCounts.get(rule.id)||0})),total:rows.length};
 }

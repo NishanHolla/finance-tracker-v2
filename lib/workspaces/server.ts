@@ -87,9 +87,14 @@ export async function requestWorkspace(request: Request) {
 export function workspaceFailure(error: any) {
   if (error instanceof InputError) return NextResponse.json({ error: error.message }, { status: error.status });
   if (error instanceof SyntaxError) return NextResponse.json({ error: 'Invalid JSON.' }, { status: 400 });
+  if (/uploaded_statement_kind_check/.test(String(error?.message||''))) return NextResponse.json({error:'The database document types are outdated. Run npm run db:migrate, then retry saving the original PDF.'},{status:503});
+  if (error?.name==='PrismaClientValidationError'&&/Unknown argument [`']sourceDetails/.test(String(error?.message||''))) return NextResponse.json({error:'The server is using an outdated database client. Run npm run db:generate, restart the Finance Tracker server, then retry the import.'},{status:503});
   if (error?.code === 'P2025') return NextResponse.json({ error: 'Record not found in this workspace.' }, { status: 404 });
   if (error?.code === 'P2002') return NextResponse.json({ error: 'This record already exists in the workspace.' }, { status: 409 });
-  console.error('Workspace request failed');
+  // Error messages can contain query values or credentials; log only diagnostic identifiers and frames.
+  const identifier=(value:unknown)=>typeof value==='string'&&/^[a-zA-Z0-9_]{1,80}$/.test(value)?value:undefined;
+  const frames=typeof error?.stack==='string'?error.stack.split('\n').filter((line:string)=>/^\s*at /.test(line)).slice(0,4):[];
+  console.error('Workspace request failed '+JSON.stringify({name:identifier(error?.name),code:identifier(error?.code),frames}));
   return NextResponse.json({ error: 'Unable to complete this workspace request.' }, { status: 500 });
 }
 export type WorkspaceContext = { id: number; prisma: typeof database };

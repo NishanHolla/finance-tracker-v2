@@ -8,7 +8,8 @@ export function resolveCardLine(line:any,rules:any[]){
  return {...row,effectiveTag};
 }
 export function cardBillBreakdown(bill:any,statement:any,rules:any[]){
- const resolved=statement.lines.map((line:any)=>resolveCardLine(line,orderedRules(rules)));
+ const sorted=orderedRules(rules);
+ const resolved=statement.lines.map((line:any)=>resolveCardLine(line,sorted));
  const details=resolved.map((row:any)=>({lineId:row.id,amount:cashSpending(row),category:row.effectiveTag.spendingCategory||'Unmarked spending',merchant:row.description,unmarked:row.effectiveTag.isUnmarkedSpending||row.direction==='CREDIT'&&!row.effectiveTag.spendingCategory})).filter((part:any)=>part.amount!==0);
  const net=money(details.reduce((sum:number,p:any)=>sum+p.amount,0)),paid=Number(bill.amount),covered=Math.min(paid,Math.max(0,net));
  const factor=net>0?covered/net:0;

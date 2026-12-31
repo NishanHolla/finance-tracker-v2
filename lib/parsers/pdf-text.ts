@@ -2,8 +2,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { InputError } from '../services/ledger-movements';
 
-export type PdfSpan = { text: string; start: number; end: number; x: number; width: number };
-export type PdfLine = { text: string; spans: PdfSpan[]; page: number };
+export type PdfSpan = { text: string; start: number; end: number; x: number; width: number; y?: number; height?: number; color?: string };
+export type PdfLine = { text: string; spans: PdfSpan[]; page: number; y?: number; height?: number; pageWidth?: number; pageHeight?: number };
 
 export function lineFromText(text: string, page = 1): PdfLine {
   return { text, page, spans: [{ text, start: 0, end: text.length, x: 0, width: text.length * 5 }] };
@@ -14,7 +14,7 @@ export function lineX(line: PdfLine, offset: number): number {
   return span.x + Math.max(0, Math.min(1, (offset - span.start) / Math.max(1, span.end - span.start))) * span.width;
 }
 
-export async function extractPdfLines(bytes: Uint8Array): Promise<PdfLine[]> {
+export async function extractPdfLines(bytes: Uint8Array, options: {colors?:boolean} = {}): Promise<PdfLine[]> {
   if (bytes.length === 0 || bytes.length > 10 * 1024 * 1024) throw new InputError('Upload a PDF up to 10 MB.');
   if (Buffer.from(bytes.subarray(0, 1024)).indexOf('%PDF-') < 0) throw new InputError('The uploaded file is not a PDF.');
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -22,7 +22,7 @@ export async function extractPdfLines(bytes: Uint8Array): Promise<PdfLine[]> {
   const { createRequire } = await import(/* webpackIgnore: true */ 'node:module');
   const nodeRequire = createRequire(path.join(process.cwd(), 'package.json'));
   pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(nodeRequire.resolve('pdfjs-dist/legacy/build/pdf.worker.mjs')).href;
-  const task = pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: true, useWorkerFetch: false, disableFontFace: true });
+  const task = pdfjs.getDocument({ data: new Uint8Array(bytes), useSystemFonts: true, useWorkerFetch: false, disableFontFace: true,verbosity:pdfjs.VerbosityLevel.ERRORS });
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => { void task.destroy().catch(() => {}); reject(new InputError('PDF parsing timed out. Upload a smaller statement.')); }, 30000); });
@@ -37,6 +37,11 @@ export async function extractPdfLines(bytes: Uint8Array): Promise<PdfLine[]> {
         const content = await page.getTextContent();
         totalItems += content.items.length;
         if (totalItems > 500000) throw new InputError('This PDF is too complex. Split it into smaller files.');
+        const colors=options.colors?await textColors(page,pdfjs.OPS):null;
+        let colorCursor=0;
+        const itemColors=new Map<object,string>();
+        if(colors)for(const item of content.items){if(!('str' in item)||!item.str.trim())continue;const normalized=paintText(item.str),index=colors.text.indexOf(normalized,colorCursor);if(index>=0){colorCursor=index+normalized.length;const runs=colors.runs.filter(run=>run.end>index&&run.start<colorCursor);const unique=new Set(runs.map(run=>run.color));if(unique.size===1)itemColors.set(item,[...unique][0]);}}
+        const viewport=page.getViewport({scale:1});
         const items = content.items.filter((item): item is import('pdfjs-dist/types/src/display/api').TextItem => 'str' in item && Boolean(item.str.trim()));
         const groups: { y: number; items: typeof items }[] = [];
         for (const item of items.sort((a, b) => b.transform[5] - a.transform[5] || a.transform[4] - b.transform[4])) {
@@ -51,9 +56,9 @@ export async function extractPdfLines(bytes: Uint8Array): Promise<PdfLine[]> {
             if (text) text += ' ';
             const start = text.length;
             text += item.str;
-            spans.push({ text: item.str, start, end: text.length, x: item.transform[4], width: item.width });
+            spans.push({ text: item.str, start, end: text.length, x: item.transform[4], width: item.width, y:item.transform[5],height:Math.abs(item.height),...(itemColors.has(item)?{color:itemColors.get(item)}:{}) });
           }
-          if (text.trim()) lines.push({ text, spans, page: pageNo });
+          if (text.trim()) lines.push({ text, spans, page: pageNo,y:group.y,height:Math.max(...spans.map(span=>span.height||0)),pageWidth:viewport.width,pageHeight:viewport.height });
         }
         page.cleanup();
       }
@@ -72,4 +77,25 @@ export async function pdfUpload(request: Request): Promise<Uint8Array> {
   const form = await request.formData(), file = form.get('file');
   if (!(file instanceof File) || file.size === 0 || file.size > 10 * 1024 * 1024) throw new InputError('Choose a PDF up to 10 MB.');
   return new Uint8Array(await file.arrayBuffer());
+}
+
+const paintText=(value:string)=>value.normalize('NFKC').replace(/\s+/g,'');
+async function textColors(page:import('pdfjs-dist/types/src/display/api').PDFPageProxy,ops:typeof import('pdfjs-dist/legacy/build/pdf.mjs').OPS){
+ const list=await page.getOperatorList({annotationMode:0}),runs:{start:number;end:number;color:string}[]=[];let text='',color='#000000';const stack:string[]=[];
+ const hex=(values:number[])=>'#'+values.map(value=>Math.round(Math.max(0,Math.min(1,value))*255).toString(16).padStart(2,'0')).join('');
+ for(let index=0;index<list.fnArray.length;index++){
+  const operation=list.fnArray[index],args=list.argsArray[index];
+  if(operation===ops.save)stack.push(color);
+  else if(operation===ops.restore)color=stack.pop()||'#000000';
+  else if(operation===ops.setFillRGBColor)color=typeof args[0]==='string'?args[0]:hex(args);
+  else if(operation===ops.setFillGray)color=hex([args[0],args[0],args[0]]);
+  else if(operation===ops.setFillCMYKColor){const [c,m,y,k]=args;color=hex([1-Math.min(1,c+k),1-Math.min(1,m+k),1-Math.min(1,y+k)]);}
+  else if(operation===ops.setFillColorN)color='pattern';
+  else if(operation===ops.showText||operation===ops.showSpacedText||operation===ops.nextLineShowText||operation===ops.nextLineSetSpacingShowText){
+   const glyphs:unknown[]|undefined=args.find((arg:unknown)=>Array.isArray(arg));if(!glyphs)continue;
+   const value=paintText(glyphs.map(glyph=>typeof glyph==='object'&&glyph!==null&&'unicode' in glyph&&typeof glyph.unicode==='string'?glyph.unicode:'').join(''));if(!value)continue;
+   runs.push({start:text.length,end:text.length+value.length,color});text+=value;
+  }
+ }
+ return {text,runs};
 }

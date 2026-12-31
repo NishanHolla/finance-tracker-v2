@@ -1,0 +1,7 @@
+ALTER TABLE public.uploaded_statements
+ DROP CONSTRAINT uploaded_statement_kind_check,
+ ADD CONSTRAINT uploaded_statement_kind_check CHECK (kind IN (
+  'BANK','CREDIT_CARD','HOLDINGS','TAX_RETURN','FORM_16','TAX_STATEMENT','TAX_PAYMENT',
+  'PAYSLIP','CAPITAL_GAINS','INVESTMENT_PROOF','PROVIDENT_FUND','PROPERTY',
+  'INSURANCE','LOAN','BUSINESS','DONATION','OTHER'
+ ));

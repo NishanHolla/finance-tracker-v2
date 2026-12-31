@@ -4,12 +4,12 @@ Bank statements remain the source for cash balances and spending totals. Optiona
 
 1. Add the credit-card account under Accounts & cards.
 2. Open Upload statement, select **Credit-card statement → bill detail only**, choose the card and upload a PDF.
-3. Review dates, INR amounts and directions. Debit means purchases/fees; Credit means refunds, rewards or repayments. Unsigned amounts are left for review; the bulk purchase action is an explicit review choice. Text PDFs with complete dates, explicit DR/CR markers or debit/credit columns are supported. Scans, encrypted PDFs and unfamiliar layouts may need another format. Foreign-currency conversions require review.
+3. Review dates, INR amounts and directions. Debit means purchases/fees; Credit means refunds, rewards or repayments. Supported issuer layouts use statement columns, debit/credit markers, HDFC credit signs, or Jupiter/SuperMoney credit colours. Wrapped narrations, transaction times, card sections and supplementary currency/EMI fields are retained. HSBC dates without years use the printed statement period, including earlier transaction dates; SBI undated tax rows and SuperMoney charges sharing a date remain separate entries with a shared-date flag. Unknown layouts leave unsigned directions for review. Scans and encrypted PDFs require an unlocked text-based copy; unfamiliar layouts may need another format. Foreign-currency amounts remain supplementary detail alongside the billed INR amount.
 4. Save the reviewed card entries. Retaining the original PDF in private storage is optional.
 5. Open **Documents & statements → Credit-card bill detail**. Classify the separate card entries; saved narration rules also apply. For a refund, choose its Spending subcategory. For a repayment, choose Transfers. Unreviewed credits are excluded from the itemised breakdown, and recognised payment-received credits are treated as repayments.
 6. Classify the corresponding bank debit as **Spending → Card bills**, then explicitly link that bill in the card statement panel. Link the correct period/card yourself; matching is not inferred from dates or amounts.
 
-Each statement currently enriches one bank bill, and a bill accepts one statement. A bill assigned to a specific card cannot be linked to another card's statement. Overlapping entries cannot enrich two bills for the same card. Repeat imports of the same reviewed rows are deduplicated. Unlinking a statement restores the original bill breakdown without deleting anything.
+Each statement currently enriches one bank bill, and a bill accepts one statement. A bill assigned to a specific card cannot be linked to another card's statement. Overlapping entries cannot enrich two bills for the same card. Imports skip rows already saved for the same credit-card account and workspace, then save the remaining rows. Matching uses date, debit/credit direction, INR amount and normalised narration. Repeated identical-looking rows printed within one statement retain occurrence numbers so distinct purchases are preserved. Results show imported and skipped counts. Retrying a retained PDF reuses its existing report and appends only new entries, preserving classifications and bill links. A partly overlapping report contains only its newly imported entries; review the reports before linking them to bills. Unlinking a statement restores the original bill breakdown without deleting anything.
 
 ## Calculations
 
@@ -23,7 +23,7 @@ Insights retains the bank payment date, spending channel, instrument and total. 
 
 ## Setup
 
-Run `npm run db:migrate` and `npm run db:generate` when updating an existing installation. Original PDFs use the existing private Supabase bucket; no additional bucket is required. Workspace reset also removes the separate card statements and lines.
+Run `npm run db:migrate` when updating an existing installation. `npm run dev` and `npm run build` regenerate the Prisma client before starting. Restart an already running server after schema/client generation; the old process retains its loaded client even when the database migration succeeds. You can also regenerate explicitly with `npm run db:generate`. Original PDFs use the existing private Supabase bucket; no additional bucket is required. The database document-kind constraint must include `CREDIT_CARD`; `npm run doctor` checks the supported document types as well as migrations and Storage connectivity. Workspace reset also removes the separate card statements and lines.
 
 ## Reconciliation chart
 
@@ -42,3 +42,27 @@ Original-file retention applies to files parsed next. Names and dates for retain
 After importing a batch, narration review opens for that instrument, including unfinished earlier imports. **Finish later — keep pending narrations** closes review without discarding work. Return through **Tags & rules → Narration review**, the upload-page Resume link, or Transactions → Resume narration review. Filter by bank/card and account. The queue is derived from stored unclassified entries, so it survives navigation, reloads and server restarts without storing statement content in browser storage.
 
 Review groups show up to ten examples but apply to all eligible entries in the group (up to 5,000 per assignment; larger groups remain for the next pass). Skipping a group defers it only for the current review. Individual choices, explicit unmarked exceptions, legacy classifications and automatic/protected transfers are preserved. A narration rule preview includes bank and card matches across the workspace, even when the queue is filtered to one account. Saved rules continue to classify future matching imports.
+
+## Parser verification
+
+For supported layouts, parsing verifies debit and credit totals against the printed statement summary and checks transaction amount/narration cell coverage. A mismatch blocks that file before archival/import; other files in a batch can still continue. SBI grey entries carry an explicit purchase-summary exclusion flag and are reconciled separately from the published purchases figure. Source-blank narrations are flagged and retained with their date and amount, rather than inventing merchant details. A confirmed zero-activity statement can be saved with its period and no entries; different empty periods are deduplicated separately.
+
+Source page/row, card ending, time, payment mode, supplementary fields and shared-date flags are stored in each card line's optional `sourceDetails` JSON column. They remain separate from narration text used by classification rules. Run the additive migration when updating.
+
+Synthetic layout, colour extraction and import tests run with the normal test suite. To audit a private folder recursively without committing statement fixtures:
+
+```sh
+CARD_STATEMENT_ARCHIVE="/absolute/path/to/unlocked-statements" \
+CARD_STATEMENT_EXPECTED_COUNT=80 \
+npm test -- test/card-statement-archive.test.ts --maxWorkers=1 --minWorkers=1
+```
+
+The count is optional. Tests freshly extract every PDF and check issuer recognition, source coverage, summary reconciliation, directions, import readiness and metadata validation. They perform no imports or uploads. Set `CARD_STATEMENT_AUDIT_REPORT` to an absolute JSON output path to save a report containing counts and verification results, without filenames, narrations or monetary amounts. Unsupported documents fail rather than passing as empty statements.
+
+## Missing transaction dates and caption filtering
+
+Card-section captions are excluded as complete lines, including the cardholder Name field that appears beside an Axis card number. Names printed inside a real transaction narration remain intact.
+
+SBI amount rows without a printed date are retained without borrowing the date of a nearby cashback/payment. An undated tax can use the date of one uniquely matched, dated fee on the same page when the fee explicitly prints the identical tax amount. This is recorded as `dateBasis: RELATED_FEE`, with the related source row and an inferred-date flag. If there is no unique dated parent, the parser uses the printed statement end date with `dateBasis: STATEMENT_END` and an estimated-date flag. It does not claim that this is the exact transaction date. Missing both a reliable parent and a statement period blocks import rather than guessing.
+
+The preview marks inferred/estimated dates beside the date and in its review notes; saved card detail keeps these warnings. Selecting a replacement date during preview records `dateBasis: USER_REVIEWED` while preserving that the original date cell was blank. The metadata lives in the existing JSON source-details column; no additional migration is needed.

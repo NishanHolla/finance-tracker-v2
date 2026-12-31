@@ -7,17 +7,19 @@ const globalForPrisma = globalThis as unknown as {
   prismaSchema: string | undefined;
 };
 
+const poolOptions={connectionTimeoutMillis:10000,idleTimeoutMillis:60000};
+
 function createClient() {
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
     throw new Error("DATABASE_URL is not set. Configure the root .env file.");
   }
-  const pool = new Pool({ connectionString, connectionTimeoutMillis: 10000 });
+  const pool = new Pool({ connectionString, ...poolOptions });
   return new PrismaClient({ adapter: new PrismaPg(pool) });
 }
 
 // Development hot reload may retain a client generated before a schema change.
-const schema=JSON.stringify(Prisma.dmmf.datamodel.models.map(model=>[model.name,model.fields.map(field=>[field.name,field.type])]));
+const schema=JSON.stringify({models:Prisma.dmmf.datamodel.models.map(model=>[model.name,model.fields.map(field=>[field.name,field.type])]),poolOptions});
 const reusable=globalForPrisma.prismaSchema===schema?globalForPrisma.prisma:undefined;
 export const prisma = reusable ?? createClient();
 if (process.env.NODE_ENV !== "production") {

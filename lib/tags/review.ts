@@ -1,6 +1,6 @@
 import {narrationSuggestion,suggestedPhrase} from './suggestions';
 // The queue is derived from saved entries, so closing a dialog never loses pending work.
-export function groupPendingNarrations(rows:any[],tags:any[]){
+export function groupPendingNarrations(rows:any[],tags:any[],sortByAmount=false){
  const groups=new Map<string,any>();
  for(const row of rows){
   if(row.effectiveTag?.tagSource!=='UNMARKED'||row.effectiveTag?.automatic)continue;
@@ -12,5 +12,6 @@ export function groupPendingNarrations(rows:any[],tags:any[]){
   if(group.transactions.length<10)group.transactions.push({id:row.id,date:new Date(row.timestamp).toISOString().slice(0,10),description,amount:Number(row.amount),account:row.accountName});
   groups.set(key,group);
  }
- return [...groups.values()].sort((a,b)=>Number(Boolean(b.tagId))-Number(Boolean(a.tagId))||b.count-a.count||a.key.localeCompare(b.key)).map(g=>({...g,amount:Math.round(g.amount*100)/100}));
+ const suggested=(a:any,b:any)=>Number(Boolean(b.tagId))-Number(Boolean(a.tagId))||b.count-a.count||a.key.localeCompare(b.key);
+ return [...groups.values()].sort(sortByAmount?(a,b)=>b.amount-a.amount||suggested(a,b):suggested).map(g=>({...g,amount:Math.round(g.amount*100)/100}));
 }

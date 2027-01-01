@@ -2,12 +2,13 @@ import { prisma as database } from '../prisma';
 import { InputError } from '../services/ledger-movements';
 import { NextResponse } from 'next/server';
 
-const direct = new Set(['paymentInstrument', 'financialAccount', 'emi', 'goal', 'splitwiseEntry', 'auditJob', 'auditEvent', 'auditDocument', 'auditAnswer', 'statementTransaction', 'merchant', 'tag', 'narrationTagRule', 'narrationChannelRule', 'uploadedStatement', 'cardStatement']);
+const direct = new Set(['reconciliationDecision','cardReceiptMatch','activityMemory','reconciliationRun','paymentInstrument', 'financialAccount', 'emi', 'goal', 'splitwiseEntry', 'auditJob', 'auditEvent', 'auditDocument', 'auditAnswer', 'statementTransaction', 'merchant', 'tag', 'narrationTagRule', 'narrationChannelRule', 'uploadedStatement', 'cardStatement','cardStatementPayment']);
 const cashChildren = new Set(['transaction', 'holding', 'balanceSnapshot']);
 const readsAndWrites = new Set(['findUnique', 'findUniqueOrThrow', 'findFirst', 'findFirstOrThrow', 'findMany', 'count', 'aggregate', 'groupBy', 'update', 'updateMany', 'updateManyAndReturn', 'delete', 'deleteMany', 'upsert']);
 
 /** Scope every financial query, including queries issued inside a transaction. */
 export function workspaceDatabase(userId: number, client: any = database): typeof database {
+  if(client.$workspaceId!==undefined){if(client.$workspaceId!==userId)throw new InputError('The database belongs to another workspace.',404);return client;}
   const ownership = (model: string) => {
     if (direct.has(model)) return { userId };
     if (cashChildren.has(model)) return { account: { userId } };
@@ -30,11 +31,15 @@ export function workspaceDatabase(userId: number, client: any = database): typeo
     const data = { ...input };
     if (direct.has(model)) data.userId = userId;
     if (model === 'auditProfile' || model === 'goldRate') data.id = userId;
-    if ((cashChildren.has(model) || ['paymentInstrument','emi','goal','statementTransaction','uploadedStatement','cardStatement'].includes(model)) && data.accountId != null) await parent('financialAccount', data.accountId, { userId });
+    if ((cashChildren.has(model) || ['activityMemory','paymentInstrument','emi','goal','statementTransaction','uploadedStatement','cardStatement'].includes(model)) && data.accountId != null) await parent('financialAccount', data.accountId, { userId });
+    if(model==='cardReceiptMatch'){
+      if(data.bankTransactionId!=null)await parent('transaction',data.bankTransactionId,{account:{userId}});
+      if(data.cardLineId!=null)await parent('cardStatementLine',data.cardLineId,{statement:{userId}});
+    }
     if ((model === 'auditSalaryMonth' && (creating || data.jobId != null)) || (model === 'auditDocument' && data.jobId != null)) await parent('auditJob', data.jobId, { userId });
     if (['auditTransactionLabel','transactionTagSelection'].includes(model) && (creating || data.transactionId != null)) await parent('transaction', data.transactionId, { account: { userId } });
-    if (model === 'cardStatementLine' && (creating || data.statementId != null)) await parent('cardStatement',data.statementId,{userId});
-    if (model === 'cardStatement' && data.billTransactionId != null) await parent('transaction',data.billTransactionId,{account:{userId}});
+    if (['cardStatementLine','cardStatementPayment'].includes(model) && (creating || data.statementId != null)) await parent('cardStatement',data.statementId,{userId});
+    if (['cardStatement','cardStatementPayment'].includes(model) && data.billTransactionId != null) await parent('transaction',data.billTransactionId,{account:{userId}});
     if (['transactionTagSelection','narrationTagRule','cardStatementLine'].includes(model) && data.tagId != null) await parent('tag', data.tagId, { userId });
     if (data.sourceStatementId != null) {
       const key=String(data.sourceStatementId)+':'+String(data.accountId||'');
@@ -53,6 +58,7 @@ export function workspaceDatabase(userId: number, client: any = database): typeo
   }
   return new Proxy(client, {
     get(target, property) {
+      if(property==='$workspaceId')return userId;
       if (property === '$transaction') return async (callback: any, options: any) => {
         if (typeof callback !== 'function') throw new InputError('Use a workspace transaction callback.');
         return target.$transaction((tx: any) => callback(workspaceDatabase(userId, tx)), options);

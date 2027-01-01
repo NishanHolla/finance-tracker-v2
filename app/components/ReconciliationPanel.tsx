@@ -1,0 +1,31 @@
+'use client';
+import {useEffect,useRef,useState} from 'react';
+import Link from 'next/link';
+import {workspaceFetch} from '@/lib/workspaces/client';
+import {tagsChanged} from './TagsProvider';
+import StatementSourceLink from './StatementSourceLink';
+const button='rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm disabled:opacity-50';
+export default function ReconciliationPanel({initiallyOpen=false,onClose}:{initiallyOpen?:boolean;onClose?:()=>void}){
+ const [data,setData]=useState<any>({pending:0,candidates:[],history:[],receiptCoverage:{receipts:0,matched:0}}),[busy,setBusy]=useState(false),[error,setError]=useState(''),[deferred,setDeferred]=useState(false),[open,setOpen]=useState(initiallyOpen);
+ const dialog=useRef<HTMLDialogElement>(null);
+ async function load(){try{const response=await workspaceFetch('/api/v1/reconciliation'+(deferred?'?deferred=1':''));const result=await response.json();if(!response.ok)throw new Error(result.error);setData(result);}catch(e){setError(e instanceof Error?e.message:'Could not load reconciliation.');}}
+ useEffect(()=>{void load();},[deferred]);
+ useEffect(()=>{if(open&&!dialog.current?.open)dialog.current?.showModal();},[open]);
+ function close(){dialog.current?.close();setOpen(false);onClose?.();}
+ async function action(body:any){setBusy(true);setError('');try{const response=await workspaceFetch('/api/v1/reconciliation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const result=await response.json();if(!response.ok)throw new Error(result.error);tagsChanged();await load();}catch(e){setError(e instanceof Error?e.message:'Could not update reconciliation.');}finally{setBusy(false);}}
+ const candidate=data.candidates[0];
+ const leg=(row:any)=><div className="space-y-2 rounded-xl border border-gray-200 bg-gray-50 p-4"><p className="font-semibold">{row.account}</p><p className="text-sm">{row.date} · <strong className={row.direction==='DEBIT'?'text-red-700':'text-emerald-700'}>{row.direction==='DEBIT'?'−':'+'}₹{Number(row.amount).toLocaleString('en-IN',{minimumFractionDigits:2})}</strong></p><p className="break-words text-xs text-gray-600">{row.description}</p><StatementSourceLink id={row.sourceStatementId}/></div>;
+ return <section id="reconciliation" className="space-y-4 rounded-xl border border-violet-200 bg-violet-50 p-4 text-gray-900">
+  <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-lg font-semibold">Reconciliation</h3><p className="mt-1 text-sm text-gray-600">Proven transfers and card repayments are matched automatically. Review only unresolved, unclassified entries.</p></div><button disabled={busy} onClick={()=>void action({action:'run'})} className={button}>{busy?'Matching…':'Run automatic matching'}</button></div>
+  <div className="flex flex-wrap items-center gap-3"><button onClick={()=>setOpen(true)} className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white">Review {data.pending} pending matches</button><label className="text-xs"><input type="checkbox" checked={deferred} onChange={e=>setDeferred(e.target.checked)}/> Include deferred questions</label><span className="text-xs text-gray-600">{data.receiptCoverage.matched} of {data.receiptCoverage.receipts} card repayment receipts matched · Purchase itemisation is separate</span></div>
+  {data.run?.error&&<p className="text-sm text-amber-800">{data.run.error}</p>}
+  {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
+  <details><summary className="cursor-pointer text-sm">Recent automatic and confirmed matches ({data.history.length})</summary><div className="mt-3 max-h-80 space-y-2 overflow-auto">{data.history.map((item:any)=><div key={item.key} className="flex flex-wrap justify-between gap-2 rounded-lg bg-white p-3 text-xs"><span>{item.type==='SELF_TRANSFER'?'Own transfer':'Card payment'} · {item.evidence.left?.account} → {item.evidence.right?.account} · ₹{Number(item.evidence.left?.amount||0).toLocaleString('en-IN')} · {item.status==='AUTO'?'Automatic':'Confirmed'}</span><button disabled={busy} onClick={()=>void action({action:'undo',key:item.key})} className="text-red-700 underline">Undo match</button></div>)}</div></details>
+  <dialog ref={dialog} onCancel={event=>{event.preventDefault();if(!busy)close();}} className="m-auto max-h-[90vh] w-[min(96vw,850px)] space-y-5 overflow-y-auto rounded-2xl bg-white p-6 text-gray-900 shadow-2xl backdrop:bg-black/60">
+   <div className="flex justify-between gap-3"><h2 className="text-xl font-bold">Reconciliation</h2><button disabled={busy} onClick={close} aria-label="Close reconciliation" className={button}>✕</button></div>
+   {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
+   {candidate?<><p className="font-semibold">{candidate.type==='SELF_TRANSFER'?'Is this a transfer between your own accounts?':`Is this the bill payment for ${candidate.right.account}?`}</p><p className="text-sm text-gray-500">{candidate.reason}</p><div className="grid gap-3 md:grid-cols-2">{leg(candidate.left)}{leg(candidate.right)}</div><div className="flex flex-wrap gap-2"><button disabled={busy} onClick={()=>void action({action:'confirm',key:candidate.key})} className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{candidate.type==='SELF_TRANSFER'?'Yes, self-transfer':'Yes, card bill'}</button><button disabled={busy} onClick={()=>void action({action:'reject',key:candidate.key})} className={button}>Not related</button><button disabled={busy} onClick={()=>void action({action:'later',key:candidate.key})} className={button}>Later — remember for follow-up</button></div><p className="text-xs text-gray-500">{data.pending} questions remain. Rejected pairs stay rejected; individual classifications and original bank amounts are preserved.</p></>:<p className="py-6 text-sm text-gray-600">No unresolved matches in this selection. Run automatic matching after importing more statements, or include deferred questions.</p>}
+   <div className="flex flex-wrap justify-between gap-3 border-t pt-4"><button disabled={busy} onClick={close} className={button}>Finish later</button><Link href="/?tab=tags#narration-review" onClick={()=>close()} className="text-sm text-blue-700 underline">Continue to narration review</Link></div>
+  </dialog>
+ </section>;
+}

@@ -9,9 +9,10 @@ import {tagsChanged,useTags} from './TagsProvider';
 import {narrationSuggestion,suggestedPhrase} from '@/lib/tags/suggestions';
 import DirectionBadge from './DirectionBadge';
 import NarrationPhraseHint from './NarrationPhraseHint';
+import TransactionNoteEditor from './TransactionNoteEditor';
 const input='w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900';
 const button='rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 disabled:opacity-50';
-const sourceNames:Record<string,string>={TRANSACTION:'This transaction',NARRATION:'Narration rule',UNMARKED_EXCEPTION:'Unmarked exception',LEGACY:'Earlier classification',UNMARKED:'Unmarked'};
+const sourceNames:Record<string,string>={TRANSACTION:'This transaction',NARRATION:'Narration rule',AUTOMATIC:'Automatic classification',IFSC:'Credit-card IFSC match',CARD_NARRATION:'Card-payment narration',UNMARKED_EXCEPTION:'Unmarked exception',LEGACY:'Earlier classification',UNMARKED:'Unmarked'};
 function TagDialog({row,onClose,onSaved}:{row:any;onClose:()=>void;onSaved:()=>void|Promise<void>}){
  const {tags,error:catalogError}=useTags();
  const dialog=useRef<HTMLDialogElement>(null);
@@ -39,6 +40,7 @@ function TagDialog({row,onClose,onSaved}:{row:any;onClose:()=>void;onSaved:()=>v
  return <dialog ref={dialog} onCancel={onClose} className="m-auto max-h-[90vh] w-[min(94vw,680px)] overflow-y-auto rounded-xl border border-gray-200 bg-white p-6 text-gray-900 shadow-xl backdrop:bg-black/50" aria-labelledby="tag-dialog-title">
   <div className="flex items-start justify-between gap-3"><div><h2 id="tag-dialog-title" className="text-xl font-semibold">Tag this entry</h2><p className="mt-1 text-sm text-gray-500">{String(row.date||row.txn_ts||'').slice(0,10)} · {row.direction} · ₹{Number(row.amount).toLocaleString('en-IN')}</p></div><button type="button" onClick={onClose} disabled={busy} aria-label="Close tag editor" className={button}>✕</button></div>
   <p className="my-4 break-words rounded-lg bg-gray-50 p-3 text-sm">{row.description||row.notes||'No narration supplied'}</p>
+  <div className="my-4 rounded-lg border border-gray-200 p-3"><p className="mb-1 text-sm font-medium">Your description or note</p><p className="mb-2 text-xs text-gray-500">Optional and separate from the imported narration.</p><TransactionNoteEditor id={row.id} source="BANK" note={row.userNote} onSaved={onSaved}/></div>
   {catalogError&&<p className="mb-3 text-sm text-red-700">{catalogError}</p>}
   <div className="my-4 rounded-lg border border-gray-200 p-3"><p className="mb-2 text-sm font-medium">Payment channel (independent of category)</p><SpendingChannelPicker row={row} onSaved={onSaved}/></div>
   <TransactionInstrument row={row} onSaved={onSaved}/>
@@ -59,5 +61,5 @@ export default function TagPicker({row,onSaved}:{row:any;onSaved:()=>void|Promis
  const [open,setOpen]=useState(false);const {loading}=useTags();
  const label=row.tagName||(row.automatic?'Own-account transfer':row.category==='INCOME'?'Income':row.direction==='DEBIT'?'Unmarked spending':'Unmarked incoming');
  const disabled=loading||(row.source&&row.source!=='BANK_STATEMENT')||(row.status&&row.status!=='POSTED');
- return <div className="min-w-[150px] space-y-1"><button type="button" disabled={Boolean(disabled)} onClick={()=>setOpen(true)} className="max-w-[220px] truncate rounded-full border px-3 py-1.5 text-left text-xs font-medium disabled:opacity-50" style={{color:row.tagColor||'#64748b',borderColor:(row.tagColor||'#94a3b8')+'80',backgroundColor:(row.tagColor||'#94a3b8')+'15'}} title="Tag this transaction or matching narrations">{label} <span aria-hidden>＋</span></button><p className="text-[10px] text-gray-500">{row.automatic?'Protected transfer':sourceNames[row.tagSource]||'Choose a tag'}</p>{row.cardBreakdown&&<Link href={`/?tab=statements&cardStatementId=${encodeURIComponent(row.cardBreakdown.statementId)}`} className="block text-[10px] text-blue-700 underline">Card detail · ₹{Number(row.cardBreakdown.covered).toLocaleString('en-IN')} itemised{row.cardBreakdown.unitemised>0?` · ₹${Number(row.cardBreakdown.unitemised).toLocaleString('en-IN')} unitemised`:''}</Link>}{open&&<TagDialog row={row} onSaved={onSaved} onClose={()=>setOpen(false)}/>}</div>;
+ return <div className="min-w-[150px] space-y-1"><button type="button" disabled={Boolean(disabled)} onClick={()=>setOpen(true)} className="max-w-[220px] truncate rounded-full border px-3 py-1.5 text-left text-xs font-medium disabled:opacity-50" style={{color:row.tagColor||'#64748b',borderColor:(row.tagColor||'#94a3b8')+'80',backgroundColor:(row.tagColor||'#94a3b8')+'15'}} title={row.automaticReason||'Tag this transaction or matching narrations'}>{label} <span aria-hidden>＋</span></button><p className="text-[10px] text-gray-500">{row.automatic?'Protected transfer':sourceNames[row.tagSource]||'Choose a tag'}</p>{row.cardBreakdown&&<Link href={`/?tab=statements&cardStatementId=${encodeURIComponent(row.cardBreakdown.statementId)}`} className="block text-[10px] text-blue-700 underline">Card detail · ₹{Number(row.cardBreakdown.covered).toLocaleString('en-IN')} itemised{row.cardBreakdown.unitemised>0?` · ₹${Number(row.cardBreakdown.unitemised).toLocaleString('en-IN')} unitemised`:''}</Link>}{open&&<TagDialog row={row} onSaved={onSaved} onClose={()=>setOpen(false)}/>}</div>;
 }

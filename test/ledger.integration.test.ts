@@ -66,7 +66,7 @@ describe('ledger and import regressions', () => {
     const a = await account(), b = await account(), card = await account('CREDIT_CARD');
     await stageStatement(prisma, { accountId:a.id, rows:[{date:'2026-12-01',description:'Test purchase',debit:'42',credit:'',balance:'100'}] });
     const row = await prisma.statementTransaction.findFirstOrThrow({where:{accountId:a.id}});
-    const body = {target_account_id:a.id,transactions:[{statement_id:row.id,amount:999999},{statement_id:row.id}]};
+    const body = {target_account_id:a.id,deferReconciliation:true,transactions:[{statement_id:row.id,amount:999999},{statement_id:row.id}]};
     const results = await Promise.all([importStatement(prisma,body),importStatement(prisma,body)]);
     expect(results.reduce((sum,r)=>sum+r.count,0)).toBe(1);
     expect((await importStatement(prisma,body)).count).toBe(0);
@@ -82,7 +82,7 @@ describe('ledger and import regressions', () => {
     await stageStatement(prisma,{accountId:a.id,rows:[{date:'2026-12-01',description:'UPI/123456789012/own transfer',debit:'75',credit:'',balance:'0'}]});
     await stageStatement(prisma,{accountId:b.id,rows:[{date:'2026-12-01',description:'UPI/123456789012/received',debit:'',credit:'75',balance:'75'}]});
     const staged=await prisma.statementTransaction.findMany({where:{accountId:{in:[a.id,b.id]}}});
-    for(const accountId of [a.id,b.id]) await importStatement(prisma,{target_account_id:accountId,transactions:staged.filter(r=>r.accountId===accountId).map(r=>({statement_id:r.id}))});
+    for(const accountId of [a.id,b.id]) await importStatement(prisma,{target_account_id:accountId,deferReconciliation:accountId===a.id,transactions:staged.filter(r=>r.accountId===accountId).map(r=>({statement_id:r.id}))});
     const legs=await prisma.transaction.findMany({where:{accountId:{in:[a.id,b.id]},source:'BANK_STATEMENT'}});
     expect(legs).toHaveLength(2);expect(legs[0].transferGroup).toBeTruthy();expect(legs[0].transferGroup).toBe(legs[1].transferGroup);
     expect((await balance(a.id)).balance+(await balance(b.id)).balance).toBe(0);

@@ -2,6 +2,7 @@
 import ChannelRulesPanel from './ChannelRulesPanel';
 import NarrationPhraseHint from './NarrationPhraseHint';
 import NarrationReviewPanel from './NarrationReviewPanel';
+import ReconciliationPanel from './ReconciliationPanel';
 import {useEffect,useState} from 'react';
 import {workspaceFetch} from '@/lib/workspaces/client';
 import {TAG_KINDS,MAIN_CATEGORIES,isStandardTag} from '@/lib/tags/constants';
@@ -18,7 +19,7 @@ export default function TagsTab(){
  const ruleKey=JSON.stringify(rule);
  async function previewMatches(){setBusy(true);setError('');try{const r=await workspaceFetch('/api/v1/tags/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...rule,ruleId:rule.id})});const d=await r.json();if(!r.ok)throw new Error(d.error);setPreview({...d,key:ruleKey});}catch(e){setError(e instanceof Error?e.message:'Could not preview matches');}finally{setBusy(false);}}
  return <div className="space-y-5 p-4 text-gray-900 sm:p-6"><div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-2xl font-bold">Tags & narration rules</h2><p className="mt-2 max-w-2xl text-sm leading-relaxed text-gray-500">Choose one main category and one fixed subcategory for each transaction. Investments also contribute to savings in charts. Tag one transaction, or save a phrase that labels matching narrations in this workspace—past and future.</p></div></div>
-  <NarrationReviewPanel/>
+  <ReconciliationPanel/><NarrationReviewPanel/>
   <div className="rounded-xl bg-gray-50 p-4 text-sm leading-relaxed"><b>How matching works</b><p className="mt-1 text-gray-600">Transaction-specific choices win. Otherwise, the longest matching phrase wins; a direction-specific rule wins a tie. Case and repeated spaces are ignored. Matched own-account transfers always stay outside spending.</p><p className="mt-2 text-gray-600">All other bank debits count as cash spending, even without a tag. Savings and investments are excluded. Card bills, tax and repayments are parts of spending here, not extra amounts to add again.</p></div>
   {(error||catalog.error)&&<p role="alert" className="rounded bg-red-50 p-3 text-sm text-red-700">{error||catalog.error}</p>}{notice&&<p role="status" className="rounded bg-green-50 p-3 text-sm text-green-700">{notice}</p>}
   <div className="flex flex-wrap gap-2 border-b border-gray-200 pb-3"><button onClick={()=>setTab('tags')} className={button+(tab==='tags'?' bg-blue-50 text-blue-700':'')}>Tags ({overview.tags.length})</button><button onClick={()=>setTab('rules')} className={button+(tab==='rules'?' bg-blue-50 text-blue-700':'')}>Narration rules ({overview.rules.length})</button><button onClick={()=>{setTab('channels');setRule(null);setTag(null);}} className={button+(tab==='channels'?' bg-blue-50 text-blue-700':'')}>Channel rules</button>{tab==='rules'&&<button onClick={()=>{setRule({tagId:catalog.tags[0]?.id||'',phrase:'',direction:'BOTH',enabled:true});setTag(null);setPreview(null);}} className={button}>New narration rule</button>}</div>

@@ -3,6 +3,7 @@ import {useRef,useState} from 'react';
 import {workspaceFetch} from '@/lib/workspaces/client';
 import {clearWorkspaceInsightsCache} from '@/lib/cache/insights';
 import {resetConfirmation} from '@/lib/workspaces/reset-confirmation';
+import ClearImportsButton from './ClearImportsButton';
 
 export default function ResetWorkspaceButton({id,name,onReset}:{id:number;name:string|null;onReset:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null);
@@ -19,6 +20,7 @@ export default function ResetWorkspaceButton({id,name,onReset}:{id:number;name:s
   }catch(e){setError(e instanceof Error?e.message:'Reset failed.');}finally{setBusy(false);}
  }
  return <>
+  <ClearImportsButton id={id} name={name} onReset={onReset}/>
   <button type="button" onClick={()=>{setConfirmation('');setError('');dialog.current?.showModal();}} className="rounded-xl bg-red-600 px-6 py-3 text-base font-bold text-white shadow-sm transition hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-red-500">Reset workspace</button>
   <dialog ref={dialog} onCancel={event=>{if(busy)event.preventDefault();}} aria-labelledby="reset-workspace-title" className="m-auto w-[min(94vw,520px)] rounded-2xl border border-red-200 bg-white p-6 text-gray-900 shadow-2xl backdrop:bg-black/70">
    <form onSubmit={reset} className="space-y-5">

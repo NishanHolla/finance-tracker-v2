@@ -13,6 +13,14 @@ describe('Insights calculation boundaries',()=>{
   expect(report.months[0].savingsRate).toBe(30);expect(report.months[1].savingsRate).toBeNull();
   expect(report.accountDaily[0].values.at(-1)).toBe(report.daily.at(-1)?.balance);
  });
+ it('flags spending above identified income for funding reconciliation',()=>{
+  const report=buildInsights(accounts,[txn(1,'2026-01-01',500,'EXPENSE'),txn(2,'2026-01-02',300,'INCOME','CREDIT')],'2026-01-01','2026-01-31');
+  expect(report.summary).toMatchObject({income:300,spend:500,fundingGap:200,requiresFundingReconciliation:true});
+ });
+ it('does not flag when identified income covers recorded spending',()=>{
+  const report=buildInsights(accounts,[txn(1,'2026-01-01',300,'EXPENSE'),txn(2,'2026-01-02',500,'INCOME','CREDIT')],'2026-01-01','2026-01-31');
+  expect(report.summary).toMatchObject({fundingGap:0,requiresFundingReconciliation:false});
+ });
  it('reconciles monthly card payments and preserves unassigned attribution',()=>{
   const report=buildInsights(accounts,[txn(1,'2026-01-02',300,'CARD_PAYMENT','DEBIT',{paymentInstrumentId:8,paymentInstrument:{id:8,name:'Card',lastFour:'1111',kind:'CREDIT_CARD'}}),txn(2,'2026-01-03',100,'CARD_PAYMENT')],'2026-01-01','2026-01-31');
   expect(report.billCards.reduce((sum,c)=>sum+Number(c.months[0]),0)).toBe(report.summary.card);

@@ -9,8 +9,12 @@ import {enabledRules,changeTagsInTransaction} from '../tags/service';
 import {isStandardTag,normalizeNarration,tagAcceptsDirection} from '../tags/constants';
 import {orderedRules,resolveTag,protectedCategory} from '../tags/resolve';
 import {resolveCardLine} from './card-breakdown';
+import {afterImportReconciliation} from './reconciliation';
+import {restoreActivity} from './activity-memory';
+import {workspaceDatabase} from '../workspaces/server';
 
 export async function importCardStatement(db:any,userId:number,body:any){
+ db=workspaceDatabase(userId,db);
  const cardId=accountId(body.accountId);
  const period=statementPeriod(body.periodStart,body.periodEnd);
  const empty=body.emptyStatement===true&&Array.isArray(body.rows)&&body.rows.length===0&&period.periodStart&&period.periodEnd;
@@ -30,7 +34,7 @@ export async function importCardStatement(db:any,userId:number,body:any){
  const unique=[...new Map(entries.map((entry:any)=>[entry.fingerprint,entry])).values()] as any[];
  const dedupeKey=createHash('sha256').update(JSON.stringify([userId,cardId,unique.map(e=>e.fingerprint).sort(),...(!unique.length?[period.periodStart,period.periodEnd]:[])])).digest('hex');
  const name=displayStatementName(body.name,'Credit-card statement');
- return db.$transaction(async(tx:any)=>{
+ const imported=await db.$transaction(async(tx:any)=>{
   await tx.$queryRaw`SELECT id FROM public.users WHERE id = ${userId} FOR UPDATE`;
   const account=await tx.financialAccount.findUnique({where:{id:cardId},include:{product:true}});
   if(!account||account.product.type!=='CREDIT_CARD')throw new InputError('Choose a credit-card account in this workspace.');
@@ -54,27 +58,47 @@ export async function importCardStatement(db:any,userId:number,body:any){
   // Appending leaves existing classifications and bill links intact.
   const statement=sourceOwner||existing||await tx.cardStatement.create({data:{userId,accountId:cardId,name,dedupeKey,...period,sourceStatementId:body.sourceStatementId||null}});
   if(pending.length)await tx.cardStatementLine.createMany({data:pending.map(entry=>({...entry,statementId:statement.id}))});
+  if(tx.activityMemory&&pending.length)await restoreActivity(tx,cardId,'CARD',statement.id,pending.map(entry=>entry.fingerprint));
   return {statementId:statement.id,reused:pending.length===0,count:pending.length,skipped,message:`Imported ${pending.length} entries; skipped ${skipped} duplicates already saved for this card. Bank spending is unchanged.${pending.length?' Link or review the statement under Documents & statements to enrich its spending breakdown.':''}`};
  },{timeout:30000});
+ if(db.reconciliationRun){
+  if(body.deferReconciliation)await db.reconciliationRun.upsert({where:{userId},create:{userId,status:'PENDING'},update:{status:'PENDING'}}).catch(()=>{});
+  else return {...imported,automation:await afterImportReconciliation(db,userId)};
+ }
+ return imported;
 }
 export async function linkCardStatement(db:any,userId:number,body:any){
+ db=workspaceDatabase(userId,db);
  if(typeof body.statementId!=='string')throw new InputError('Choose a card statement.');
+ const rawIds=body.billTransactionIds??(body.billTransactionId==null?[]:[body.billTransactionId]);
+ if(!Array.isArray(rawIds)||rawIds.length>500)throw new InputError('Choose up to 500 bank payments.');
+ const ids=[...new Set<number>(rawIds.map((id:any)=>accountId(id)))];
  return db.$transaction(async(tx:any)=>{
   await tx.$queryRaw`SELECT id FROM public.users WHERE id = ${userId} FOR UPDATE`;
-  const statement=await tx.cardStatement.findUnique({where:{id:body.statementId},include:{lines:true}});
+  const statement=await tx.cardStatement.findUnique({where:{id:body.statementId},include:{lines:true,account:{include:{product:true}}}});
   if(!statement)throw new InputError('Card statement not found.',404);
-  if(body.billTransactionId==null){await tx.cardStatement.update({where:{id:statement.id},data:{billTransactionId:null}});return {success:true};}
-  const bill=await tx.transaction.findUnique({where:{id:accountId(body.billTransactionId)},include:{tagSelection:{include:{tag:true}},auditLabel:true,paymentInstrument:true,account:{include:{product:true}}}});
   const rules=orderedRules(await enabledRules(tx));
-  if(!bill||bill.source!=='BANK_STATEMENT'||bill.status!=='POSTED'||bill.direction!=='DEBIT'||protectedCategory(bill)||resolveTag(bill,rules).category!=='CARD_PAYMENT')throw new InputError('Choose a posted bank debit classified as Spending → Card bills.');
-  if(bill.paymentInstrument&&bill.paymentInstrument.accountId!==statement.accountId)throw new InputError('This bill is assigned to a different credit card. Correct the instrument first.');
-  const already=await tx.cardStatement.findFirst({where:{billTransactionId:bill.id,id:{not:statement.id}}});
-  if(already)throw new InputError('This bank bill already has a linked statement. Unlink it before selecting another.',409);
-  const overlapping=await tx.cardStatementLine.findFirst({where:{fingerprint:{in:statement.lines.map((line:any)=>line.fingerprint)},statement:{accountId:statement.accountId,billTransactionId:{not:null},id:{not:statement.id}}}});
-  if(overlapping)throw new InputError('Some card entries are already enriching another bank bill. Unlink that statement first to avoid duplicate detail.',409);
-  await tx.cardStatement.update({where:{id:statement.id},data:{billTransactionId:bill.id}});
-  return {success:true};
- },{timeout:30000});
+  const bills=await tx.transaction.findMany({where:{id:{in:ids}},include:{tagSelection:{include:{tag:true}},auditLabel:true,paymentInstrument:true,account:{include:{product:true}}}});
+  if(bills.length!==ids.length)throw new InputError('Choose bank payments in this workspace.',404);
+  for(const bill of bills){
+   if(bill.source!=='BANK_STATEMENT'||bill.status!=='POSTED'||bill.direction!=='DEBIT'||!['SAVINGS','CURRENT','DEBIT_CARD'].includes(bill.account.product.type)||protectedCategory(bill)||resolveTag(bill,rules).category!=='CARD_PAYMENT')throw new InputError('Choose a posted bank debit classified as Spending → Card bills.');
+   if(bill.paymentInstrument&&bill.paymentInstrument.accountId!==statement.accountId)throw new InputError('This bill is assigned to a different credit card. Correct the instrument first.');
+  }
+  if(ids.length){
+   const already=await tx.cardStatement.findFirst({where:{id:{not:statement.id},OR:[{billTransactionId:{in:ids}},{payments:{some:{billTransactionId:{in:ids}}}}]}});
+   if(already)throw new InputError('A bank payment is already linked to another statement. Unlink it first.',409);
+   const overlapping=await tx.cardStatementLine.findFirst({where:{fingerprint:{in:statement.lines.map((line:any)=>line.fingerprint)},statement:{accountId:statement.accountId,id:{not:statement.id},OR:[{billTransactionId:{not:null}},{payments:{some:{}}}]}}});
+   if(overlapping)throw new InputError('Some card entries are already enriching another bank bill. Unlink that statement first to avoid duplicate detail.',409);
+   let instrument=await tx.paymentInstrument.findFirst({where:{accountId:statement.accountId,kind:'CREDIT_CARD'},orderBy:{id:'asc'}});
+   if(!instrument)instrument=await tx.paymentInstrument.create({data:{userId,accountId:statement.accountId,kind:'CREDIT_CARD',name:statement.account.nickname||statement.account.product.name,lastFour:/\d{4}$/.test(statement.account.maskedNumber||'')?statement.account.maskedNumber.slice(-4):null,isActive:statement.account.isActive}});
+   for(const bill of bills)if(!bill.paymentInstrumentId)await tx.transaction.update({where:{id:bill.id},data:{paymentInstrumentId:instrument.id}});
+  }
+  await tx.cardStatementPayment.deleteMany({where:{statementId:statement.id,billTransactionId:{notIn:ids}}});
+  const existing=await tx.cardStatementPayment.findMany({where:{statementId:statement.id},select:{billTransactionId:true}});
+  for(const id of ids)if(!existing.some((p:any)=>p.billTransactionId===id))await tx.cardStatementPayment.create({data:{userId,statementId:statement.id,billTransactionId:id}});
+  await tx.cardStatement.update({where:{id:statement.id},data:{billTransactionId:ids[0]||null}});
+  return {success:true,paymentCount:ids.length};
+ },{timeout:60000});
 }
 export async function classifyCardLine(db:any,userId:number,lineId:number,body:any){
  if(body.action&&!['save','preview','inherit'].includes(body.action))throw new InputError('Choose a valid card classification action.');

@@ -6,7 +6,7 @@ import {cardBillBreakdown,enrichCardBills,resolveCardLine,matchesSpendingDetail,
 import {buildInsights} from '../lib/services/insights';
 const tag={id:1,name:'Groceries',kind:'SPENDING'};
 const line=(id:number,amount:number,changes:any={})=>({id,amount,direction:'DEBIT',timestamp:new Date('2026-01-01'),description:'Synthetic shop',hasTagOverride:true,tag,...changes});
-const bill={id:10,accountId:1,amount:10000,direction:'DEBIT',timestamp:new Date('2026-02-15'),notes:'Synthetic card bill',account:{nickname:'Synthetic bank'},effectiveTag:{category:'CARD_PAYMENT',spendingCategory:'Card bills',isUnmarkedSpending:false},effectiveChannel:{channel:'CREDIT_CARD_BILL'}};
+const bill={id:10,accountId:1,amount:10000,direction:'DEBIT',timestamp:new Date('2026-02-15'),notes:'Synthetic card bill',account:{nickname:'Synthetic bank'},effectiveTag:{category:'CARD_PAYMENT',spendingCategory:'Card bills',isUnmarkedSpending:false},effectiveChannel:{channel:'UNMARKED'}};
 const statement=(lines:any[])=>({id:'synthetic',name:'Synthetic statement',billTransactionId:10,lines});
 describe('credit-card PDF review',()=>{
  it('uses PDF column positions for debit and credit amounts, including blank or zero columns',async()=>{
@@ -78,5 +78,19 @@ describe('bank bills enriched by separate card detail',()=>{
  it('attributes enriched spending to the bill date, not card purchase dates',()=>{
   const result=buildInsights([{id:1,openingBalance:20000}],enrichCardBills([bill],[statement([line(1,7000)])],[]),'2026-01-01','2026-01-31');
   expect(result.summary.spend).toBe(0);expect(result.categories).toHaveLength(0);
+ });
+});
+
+describe('EMI billing allocation',()=>{
+ const line=(id:number,description:string,amount:number,direction='DEBIT')=>({id,description,amount,direction,timestamp:new Date('2026-01-15')});
+ it('itemises instalment principal and fees while the original purchase remains in card activity',()=>{
+  const result=cardBillBreakdown({amount:110},{id:'emi',lines:[line(1,'Principal Amount Amortization',100),line(2,'EMI processing fee',10)]},[]);
+  expect(result.cardBreakdown.covered).toBe(110);
+  expect(result.spendingParts.find((p:any)=>p.category==='Loan repayments')?.amount).toBe(100);
+ });
+ it('removes a uniquely identified converted purchase from billing detail without treating conversion as a refund',()=>{
+  const result=cardBillBreakdown({amount:110},{id:'emi',lines:[line(1,'SWIGGY FOOD',600),line(2,'EMI Conversion credit adjustment',600,'CREDIT'),line(3,'Principal Amount Amortization',100),line(4,'EMI processing fee',10)]},[]);
+  expect(result.cardBreakdown.netPurchases).toBe(110);
+  expect(result.spendingParts.some((p:any)=>p.lineId===1||p.lineId===2)).toBe(false);
  });
 });

@@ -10,7 +10,7 @@ Search **CHANNEL PRACTICE** in Transactions to isolate examples. For narration o
 - **Bank transfers:** NEFT education payments and IMPS repairs.
 - **Cash:** ATM withdrawals recorded as cash outflows for this demonstration. They do not establish how cash was later spent; reclassifying them as transfers excludes them from spending.
 - **Debit cards:** POS pharmacy purchases linked to the River shopping debit card, alongside the existing examples using several debit cards.
-- **Credit-card bills:** existing recurring, partial, unassigned and historical-card bill payments.
+- **Credit-card bill payments:** existing recurring, partial, unassigned and historical payments. Their channel is detected from the payment rail; ambiguous rails remain unmarked.
 - **Unmarked:** incomplete channel narrations that require review even though their spending category is known.
 
 UPI, NEFT, POS and ATM reversal/refund credits demonstrate negative channel contributions. Refunds are assigned spending subcategories so they reduce spending rather than appear as income. Outgoing own-account UPI transfers and additional NEFT investment contributions demonstrate that recognized channels do not override exclusion from spending.

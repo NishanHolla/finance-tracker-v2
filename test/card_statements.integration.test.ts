@@ -2,10 +2,11 @@ import {describe,it,expect} from 'vitest';
 import {randomUUID} from 'node:crypto';
 import {prisma} from '../lib/prisma';
 import {workspaceDatabase} from '../lib/workspaces/server';
-import {importCardStatement,linkCardStatement,classifyCardLine} from '../lib/services/card-statements';
-import {enrichCardBills} from '../lib/services/card-breakdown';
+import {importCardStatement as importCardStatementRaw,linkCardStatement,classifyCardLine} from '../lib/services/card-statements';
+import {enrichCardBills,cardPaymentInclude} from '../lib/services/card-breakdown';
 import {applyResolvedTags} from '../lib/tags/resolve';
 import {resetWorkspace} from '../lib/workspaces/reset';
+const importCardStatement=(db:any,id:number,body:any)=>importCardStatementRaw(db,id,{...body,deferReconciliation:true});
 class Rollback extends Error{}
 describe('separate card statement storage and bill enrichment',()=>{
  it('isolates workspaces, deduplicates imports, guards overlapping links and leaves the cash ledger unchanged',async()=>{
@@ -53,6 +54,16 @@ describe('separate card statement storage and bill enrichment',()=>{
    expect(enriched.cardBreakdown).toMatchObject({covered:7000,unitemised:3000});
    expect(enriched.spendingParts.find((part:any)=>part.category==='Groceries')?.amount).toBe(3000);
    expect(Number((await tx.financialAccount.findUnique({where:{id:account.id}}))?.openingBalance)).toBe(20000);
+   await linkCardStatement(db,a.id,{statementId:imported.statementId,billTransactionIds:[bill.id,bill2.id]});
+   const splitStatement=await db.cardStatement.findUnique({where:{id:imported.statementId},include:{lines:{include:{tag:true}},payments:{include:cardPaymentInclude}}});
+   const splitBills=await db.transaction.findMany({where:{id:{in:[bill.id,bill2.id]}},include:{tagSelection:{include:{tag:true}}}});
+   const allSplit=enrichCardBills(applyResolvedTags(splitBills,[]),[splitStatement],[]);
+   expect(allSplit.reduce((sum:number,row:any)=>sum+row.cardBreakdown.covered,0)).toBe(7000);
+   expect(allSplit.reduce((sum:number,row:any)=>sum+row.spendingParts.reduce((n:number,p:any)=>n+p.amount,0),0)).toBe(15000);
+   const onlySecond=enrichCardBills(applyResolvedTags(splitBills.filter(row=>row.id===bill2.id),[]),[splitStatement],[])[0];
+   expect(onlySecond.cardBreakdown.covered).toBe(allSplit.find(row=>row.id===bill2.id).cardBreakdown.covered);
+   await expect(other.cardStatementPayment.create({data:{userId:b.id,statementId:imported.statementId,billTransactionId:bill.id}})).rejects.toThrow('does not belong');
+
    const repeated=await importCardStatement(db,a.id,{accountId:card.id,rows:[rows[0],rows[0]]});
    expect(repeated).toMatchObject({count:1,skipped:1});
    expect((await importCardStatement(db,a.id,{accountId:card.id,rows:[rows[0],rows[0]]}))).toMatchObject({count:0,skipped:2,reused:true});
@@ -76,7 +87,7 @@ describe('separate card statement storage and bill enrichment',()=>{
    await linkCardStatement(db,a.id,{statementId:imported.statementId,billTransactionId:null});
    expect((await db.cardStatement.findUnique({where:{id:imported.statementId}}))?.billTransactionId).toBeNull();
    await resetWorkspace({$transaction:(run:any)=>run(tx)},a.id,'RESET Card detail fixture',async()=>{});
-   expect(await tx.cardStatement.count({where:{userId:a.id}})).toBe(0);
+   expect(await tx.cardStatement.count({where:{userId:a.id}})).toBe(0);expect(await tx.cardStatementPayment.count({where:{userId:a.id}})).toBe(0);
    expect(await tx.cardStatementLine.count({where:{statement:{userId:a.id}}})).toBe(0);
    expect(await tx.financialAccount.findUnique({where:{id:otherCard.id}})).not.toBeNull();
    throw new Rollback();

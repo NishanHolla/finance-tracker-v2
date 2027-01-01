@@ -10,15 +10,16 @@ const button='rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:opaci
 export default function ImportTagSuggestions({source='ALL',accountId,onClose}:{source?:string;accountId?:number;onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null),skipped=useRef<string[]>([]);
  const [data,setData]=useState<any>({tags:[],groups:[],remainingGroups:0,totalEntries:0}),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(''),[tagId,setTagId]=useState(''),[phrase,setPhrase]=useState(''),[preview,setPreview]=useState<any>(null),[notice,setNotice]=useState('');
+ const [sortByAmount,setSortByAmount]=useState(true);
  const group=data.groups[0],previewKey=JSON.stringify([group?.key,tagId,phrase]);
  const controller=useRef<AbortController|null>(null);
  const load=useCallback(async()=>{
   controller.current?.abort();const request=new AbortController();controller.current=request;setLoading(true);
-  try{const response=await workspaceFetch('/api/v1/narration-review',{method:'POST',signal:request.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({source,accountId,skipKeys:skipped.current})});const result=await response.json();if(!response.ok)throw new Error(result.error);if(!request.signal.aborted){setData(result);setError('');}}
+  try{const response=await workspaceFetch('/api/v1/narration-review',{method:'POST',signal:request.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({source,accountId,skipKeys:skipped.current,sortByAmount})});const result=await response.json();if(!response.ok)throw new Error(result.error);if(!request.signal.aborted){setData(result);setError('');}}
   catch(e){if(!request.signal.aborted)setError(e instanceof Error?e.message:'Could not load pending narrations. Your imported data is saved.');}
   finally{if(!request.signal.aborted)setLoading(false);}
- },[source,accountId]);
- useEffect(()=>{dialog.current?.showModal();void load();return()=>controller.current?.abort();},[load]);
+ },[source,accountId,sortByAmount]);
+ useEffect(()=>{if(!dialog.current?.open)dialog.current?.showModal();void load();return()=>controller.current?.abort();},[load]);
  useEffect(()=>{setTagId(String(group?.tagId||''));setPhrase(group?.phrase||'');setPreview(null);},[group?.key]);
  async function act(action:string){
   setBusy(true);setError('');
@@ -37,6 +38,7 @@ export default function ImportTagSuggestions({source='ALL',accountId,onClose}:{s
   <div className="flex items-start justify-between gap-4"><div><h2 id="suggestions-title" className="text-xl font-bold">Review unclassified narrations</h2><p className="mt-2 text-sm text-gray-500">Saved bank entries and separate card entries stay in this queue until classified. Individual choices and protected transfers are preserved.</p></div><button type="button" disabled={busy} onClick={onClose} aria-label="Close narration review" className={button}>✕</button></div>
   {error&&<div role="alert" className="mt-4 space-y-2 text-sm text-red-700"><p>{error}</p><button type="button" disabled={busy||loading} onClick={()=>void load()} className={button}>Retry review</button></div>}
   {notice&&<p role="status" className="mt-3 text-sm text-green-700">{notice}</p>}
+  <label className="mt-4 inline-flex items-center gap-2 text-sm">Pending order<select aria-label="Sort pending narration groups" value={sortByAmount?'amount':'suggested'} onChange={event=>setSortByAmount(event.target.value==='amount')} className="rounded-lg border border-gray-300 bg-white px-3 py-2"><option value="amount">Largest amount first</option><option value="suggested">Suggested groups first</option></select></label>
   {loading?<p role="status" className="py-8">Finding pending narrations…</p>:group?<div className="mt-5 space-y-4">
    <div><DirectionBadge direction={group.direction} card={group.source==='CREDIT_CARD'}/></div><p className="text-sm font-medium">{data.remainingGroups} narration groups left · {group.count} {group.direction.toLowerCase()} entries · ₹{group.amount.toLocaleString('en-IN')} · {group.source==='BANK'?'Bank ledger':'Separate card detail'}</p>
    <p className="rounded-lg bg-blue-50 p-3 text-sm">{group.reason} Suggestions need your confirmation.</p>

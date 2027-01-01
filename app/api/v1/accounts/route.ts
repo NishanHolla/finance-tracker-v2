@@ -35,6 +35,7 @@ const mapAccount = (account: any, computed: ReturnType<typeof calculateAccountBa
     bank: account.product?.bank?.name ?? "",
     account_type: mapAccountType(account.product?.type ?? ""),
     nickname: account.nickname,
+    ownerName: account.ownerName,
     maskedNumber: account.maskedNumber,
     openedOn: account.openedOn?.toISOString() ?? null,
     closedOn: account.closedOn?.toISOString() ?? null,
@@ -200,6 +201,7 @@ export const POST = withWorkspace(async (request: NextRequest, _routeContext: an
         productId: product.id,
         nickname: instrument.instrumentDisplayName ?? instrument.productName,
         maskedNumber: accountBody.maskedNumber ?? null,
+        ownerName: typeof accountBody.ownerName==='string' ? accountBody.ownerName.trim().slice(0,100)||null : null,
         openedOn: accountBody.openedOn ? new Date(accountBody.openedOn) : null,
         closedOn: accountBody.closedOn ? new Date(accountBody.closedOn) : null,
         isActive: accountBody.is_active ?? true,
@@ -244,6 +246,7 @@ export const PUT = withWorkspace(async (request: NextRequest, _routeContext: any
     const baselineField = ["GOLD", "DEMAT", "FD"].includes(nextType) ? "currentBalance" : "openingBalance";
 
     if (body.nickname !== undefined) data.nickname = body.nickname;
+    if(accountBody.ownerName!==undefined){if(accountBody.ownerName!==null&&typeof accountBody.ownerName!=='string')throw new InputError('Enter a valid account holder name.');data.ownerName=accountBody.ownerName?.trim().slice(0,100)||null;}
     if (body.maskedNumber !== undefined) data.maskedNumber = body.maskedNumber;
     if (body.openedOn !== undefined) data.openedOn = body.openedOn ? new Date(body.openedOn) : null;
     if (body.closedOn !== undefined) data.closedOn = body.closedOn ? new Date(body.closedOn) : null;

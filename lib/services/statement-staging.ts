@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { accountId, InputError } from './ledger-movements';
 import { importStatement } from './statement-import';
 import { normalizeStatementDate } from '../parsers/statement';
+import {afterImportReconciliation} from './reconciliation';
 
 function amount(value: unknown, signed = false): Prisma.Decimal | null {
   if (value == null || String(value).trim() === '') return null;
@@ -19,12 +20,16 @@ export async function stageStatement(db: any, body: any) {
     const debit = amount(row.debit), credit = amount(row.credit);
     const hasDebit = Boolean(debit?.gt(0)), hasCredit = Boolean(credit?.gt(0));
     if (hasDebit === hasCredit) throw new InputError('Each row must contain exactly one positive debit or credit. Review unclear rows first.');
-    return { txnDate: normalizeStatementDate(row.date), description: row.description.trim(), debit, credit, balance: amount(row.balance, true), tag: typeof row.tag === 'string' ? row.tag.slice(0,200) : null };
+    const evidence=row.sourceEvidence;
+    if(evidence&&(typeof evidence!=='object'||Array.isArray(evidence)||JSON.stringify(evidence).length>8000))throw new InputError('Invalid bank source evidence.');
+    return { txnDate: normalizeStatementDate(row.date), description: row.description.trim(), debit, credit, balance: amount(row.balance, true), tag: typeof row.tag === 'string' ? row.tag.slice(0,200) : null,...(evidence?{sourceEvidence:evidence}:{}) };
   });
-  return db.$transaction(async (tx: any) => {
+  let owner=0;
+  const imported=await db.$transaction(async (tx: any) => {
     const accounts = await tx.financialAccount.findMany({ where: { isActive: true, product: { type: { in: ['SAVINGS','CURRENT','DEBIT_CARD'] } }, ...(targetId ? { id: targetId } : { OR: [{ nickname: suppliedName }, { product: { name: suppliedName } }] }) }, include: { product: true } });
     if (accounts.length !== 1) throw new InputError(accounts.length ? 'This account name is ambiguous. Select the account again.' : 'The selected bank account was not found.', 400);
     const account = accounts[0];
+    owner=account.userId;
     await tx.$queryRaw`SELECT id FROM public.financial_accounts WHERE "userId" = ${account.userId} ORDER BY id FOR UPDATE`;
     const accountName = account.nickname || account.product.name;
     const sourceStatementId=body.sourceStatementId||null;
@@ -38,4 +43,9 @@ export async function stageStatement(db: any, body: any) {
     return { message: `Saved ${rows.length} reviewed statement rows.`, count: rows.length };
 
   }, { timeout: 30000 });
+  if(body.importNow&&db.reconciliationRun){
+   if(body.deferReconciliation)await db.reconciliationRun.upsert({where:{userId:owner},create:{userId:owner,status:'PENDING'},update:{status:'PENDING'}}).catch(()=>{});
+   else return {...imported,automation:await afterImportReconciliation(db,owner)};
+  }
+  return imported;
 }

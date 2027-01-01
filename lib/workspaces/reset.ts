@@ -24,7 +24,7 @@ export async function resetWorkspace(db:any,id:number,confirmation:unknown,remov
   await tx.balanceSnapshot.deleteMany({where:{account:{userId:id}}});
   await tx.holding.deleteMany({where:{account:{userId:id}}});
   await tx.auditSalaryMonth.deleteMany({where:{job:{userId:id}}});
-  for(const model of ['statementTransaction','uploadedStatement','auditDocument','auditAnswer','auditEvent','auditJob','narrationTagRule','narrationChannelRule','paymentInstrument','emi','goal','splitwiseEntry','merchant','tag','financialAccount']){
+  for(const model of ['reconciliationDecision','reconciliationRun','activityMemory','cardReceiptMatch','statementTransaction','uploadedStatement','auditDocument','auditAnswer','auditEvent','auditJob','narrationTagRule','narrationChannelRule','paymentInstrument','emi','goal','splitwiseEntry','merchant','tag','financialAccount']){
    await tx[model].deleteMany({where:{userId:id}});
   }
   await tx.auditProfile.deleteMany({where:{id}});

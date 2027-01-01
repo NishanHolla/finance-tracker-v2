@@ -1,11 +1,11 @@
-export function textPdf(pages: { text: string; x: number; y: number; color?:[number,number,number] }[][],size={width:1200,height:800}): Uint8Array {
+export function textPdf(pages: { text: string; x: number; y: number; color?:[number,number,number] }[][],size={width:1200,height:800},rules: {x1:number;y1:number;x2:number;y2:number}[][]=[]): Uint8Array {
   const objects: string[] = ['', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>'];
   const kids: string[] = [];
-  for (const lines of pages) {
+  for (const [pageIndex, lines] of pages.entries()) {
     const pageId = objects.length + 1, streamId = pageId + 1;
     kids.push(`${pageId} 0 R`);
     const escaped = (s: string) => s.replace(/([\\()])/g, '\\$1');
-    const stream = lines.map(l => `${(l.color||[0,0,0]).join(' ')} rg BT /F1 10 Tf 1 0 0 1 ${l.x} ${l.y} Tm (${escaped(l.text)}) Tj ET`).join('\n') + '\n';
+    const stream = (rules[pageIndex]??[]).map(r=>`${r.x1} ${r.y1} m ${r.x2} ${r.y2} l S`).join('\n')+'\n'+lines.map(l => `${(l.color||[0,0,0]).join(' ')} rg BT /F1 10 Tf 1 0 0 1 ${l.x} ${l.y} Tm (${escaped(l.text)}) Tj ET`).join('\n') + '\n';
     objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${size.width} ${size.height}] /Resources << /Font << /F1 3 0 R >> >> /Contents ${streamId} 0 R >>`);
     objects.push(`<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}endstream`);
   }

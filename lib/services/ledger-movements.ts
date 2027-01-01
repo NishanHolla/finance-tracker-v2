@@ -1,8 +1,7 @@
 import { Prisma } from '@prisma/client';
 
-export class InputError extends Error {
-  constructor(message: string, public status = 400) { super(message); }
-}
+import {InputError} from './input-error';
+export {InputError} from './input-error';
 
 export function positiveMoney(value: unknown): Prisma.Decimal {
   if ((typeof value !== 'number' && typeof value !== 'string') || !/^\d{1,10}(\.\d{1,2})?$/.test(String(value))) throw new InputError('Amount must be a positive number with at most two decimal places.');

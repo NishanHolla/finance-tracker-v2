@@ -55,6 +55,30 @@ describe('financial tag resolution and cash spending',()=>{
   expect(resolveTag(earlier,[]).spendingCategory).toBe('Groceries');
   expect(resolveTag(earlier,orderedRules([rule(1,'Example',tag(1,'Stocks','INVESTMENT'))])).category).toBe('INVESTMENT');
  });
+ it('classifies only verified card-payment IFSCs on eligible debits',()=>{
+  for(const ifsc of ['SBIN00CARDS','AUBL0CCARDS','UTIB0000400','HSBC0400002']){
+   const result=resolveTag(row({notes:`NEFT/${ifsc}/CARD PAYMENT`}),[]);
+   expect(result).toMatchObject({category:'CARD_PAYMENT',tagName:'Card bills',spendingCategory:'Card bills',tagSource:'IFSC',isUnmarkedSpending:false});
+  }
+  for(const ifsc of ['CSBK0000001','UTKS0000001']){
+   expect(resolveTag(row({notes:`NEFT/${ifsc}/TRANSFER`}),[]).category).toBe('UNCLASSIFIED');
+  }
+  expect(resolveTag(row({direction:'CREDIT',notes:'NEFT/SBIN00CARDS'}),[]).category).toBe('UNCLASSIFIED');
+  expect(resolveTag(row({notes:'NEFT/SBIN00CARDS',transferGroup:'own'}),[]).category).toBe('TRANSFER');
+  expect(resolveTag(row({notes:'NEFT/SBIN00CARDS/HSBC0400002'}),[]).category).toBe('UNCLASSIFIED');
+ });
+ it('classifies explicit card-bill narrations such as CheQ without treating ordinary card mentions as bills',()=>{
+  expect(resolveTag(row({notes:'UPI:PAY:237901153331/CheQ Credit Card R/HDFC BANK'}),[])).toMatchObject({category:'CARD_PAYMENT',tagName:'Card bills',tagSource:'CARD_NARRATION'});
+  expect(resolveTag(row({notes:'Credit card swipe at HDFC Bank'}),[]).category).toBe('UNCLASSIFIED');
+  expect(resolveTag(row({notes:'NEFT/CREDIT CARD PAYMENT/123456789012'}),[]).category).toBe('CARD_PAYMENT');
+ });
+ it('keeps individual choices, narration rules and legacy classifications ahead of IFSC inference',()=>{
+  const notes='NEFT/SBIN00CARDS';
+  expect(resolveTag(row({notes,tagSelection:{tagId:1,tag:tag(1,'Groceries')}}),[]).category).toBe('EXPENSE');
+  expect(resolveTag(row({notes,tagSelection:{tagId:null,tag:null}}),[]).category).toBe('UNCLASSIFIED');
+  expect(resolveTag(row({notes,auditLabel:{category:'EXPENSE'}}),[]).category).toBe('EXPENSE');
+  expect(resolveTag(row({notes}),orderedRules([rule(1,'NEFT',tag(1,'Dining'))])).category).toBe('EXPENSE');
+ });
  it('splits chart spending into marked and unmarked without adding card/tax subtypes twice',()=>{
   const raw=[row(),row({id:2,amount:'40',tagSelection:{tagId:1,tag:tag(1,'Card bills','CARD_PAYMENT')}}),row({id:3,amount:'20',tagSelection:{tagId:2,tag:tag(2,'Gold','INVESTMENT')}}),row({id:4,direction:'CREDIT',amount:'10',tagSelection:{tagId:3,tag:tag(3,'Dining')}})];
   const report=buildInsights([{id:1,openingBalance:'1000',openedOn:new Date('2026-01-01')}],applyResolvedTags(raw,[]),'2026-01-01','2026-01-31');

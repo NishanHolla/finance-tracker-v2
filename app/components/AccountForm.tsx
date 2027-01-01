@@ -122,6 +122,7 @@ export default function AccountForm({
     productName: account?.product_name || '',
     network: account?.instrument?.network || '',
     displayName: account?.instrument?.instrumentDisplayName || '',
+    ownerName: account?.ownerName||'',
     notes: '',
     openingBalance: ([InstrumentType.GOLD, InstrumentType.FD, InstrumentType.DEMAT].includes(initialKind) ? account?.current_balance : account?.opening_balance)?.toString() ?? '0',
     principal: account?.opening_balance?.toString() ?? '',
@@ -258,6 +259,7 @@ export default function AccountForm({
           notes: formData.notes || undefined,
         },
         account: {
+          ownerName: formData.ownerName.trim()||null,
           account_type: accountType,
           ...(submitKind === InstrumentType.BANK_ACCOUNT || submitKind === InstrumentType.WALLET
             ? { min_balance: parseFloat(formData.openingBalance) }
@@ -414,6 +416,7 @@ export default function AccountForm({
               {duplicateAccounts.length>0&&<p role="status" className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">{duplicateAccounts.length} account(s) already use this provider and product in this workspace: {duplicateAccounts.map(item=>item.displayName).join(', ')}. Use a distinct display name if this is another account.</p>}
             </div>
 
+            <div><label className="mb-1 block text-sm font-medium text-gray-700">Account holder / business name</label><input aria-label="Account holder name" maxLength={100} value={formData.ownerName} onChange={e=>setField('ownerName',e.target.value)} className="w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-gray-900" placeholder="As printed on statements (optional)"/><p className="mt-1 text-xs text-gray-500">Used to distinguish your own accounts from other people or businesses. Statement headers can fill this automatically.</p></div>
             {kind === InstrumentType.CREDIT_CARD && (
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Network</label>

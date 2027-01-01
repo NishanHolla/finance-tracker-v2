@@ -32,6 +32,14 @@ describe('persistent narration grouping',()=>{
   const [group]=groupPendingNarrations(Array.from({length:12},(_,id)=>entry(id)),[]);
   expect(group.count).toBe(12);expect(group.entries).toHaveLength(12);expect(group.transactions).toHaveLength(10);expect(group.amount).toBe(1200);
  });
+ it('orders pending narration groups by total amount when requested',()=>{
+  const groups=groupPendingNarrations([
+   entry(1,'BANK',{amount:25,notes:'UPI Small Shop REF123'}),
+   entry(2,'BANK',{amount:9000,notes:'NEFT Large Transfer REF456'}),
+   entry(3,'BANK',{amount:120,notes:'POS Medium Store REF789'}),
+  ],[],true);
+  expect(groups.map(group=>group.amount)).toEqual([9000,120,25]);
+ });
  it('does not merge unrelated numeric narrations when no stable phrase is available',()=>{
   expect(groupPendingNarrations([entry(1,'BANK',{notes:'123456'}),entry(2,'BANK',{notes:'987654'})],[])).toHaveLength(2);
  });

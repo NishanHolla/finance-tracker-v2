@@ -18,7 +18,7 @@ export async function narrationRows(db:Pick<PrismaClient,'$queryRaw'>,userId:num
  const queries:Prisma.Sql[]=[];
  if(scope.source!=='CREDIT_CARD')queries.push(Prisma.sql`
   SELECT t.id,t."accountId",t.timestamp,t.amount,t.direction,t.notes,NULL::text AS description,
-   t."referenceId",t."transferGroup",'BANK'::text AS "reviewSource",COALESCE(NULLIF(a.nickname,''),p.name) AS "accountName",
+   t."referenceId",t."transferGroup",t.automation,'BANK'::text AS "reviewSource",COALESCE(NULLIF(a.nickname,''),p.name) AS "accountName",
    json_build_object('nickname',a.nickname,'product',json_build_object('name',p.name)) AS account,
    CASE WHEN s."transactionId" IS NOT NULL THEN json_build_object('tag',CASE WHEN tag.id IS NOT NULL THEN json_build_object('id',tag.id,'name',tag.name,'kind',tag.kind,'color',tag.color) END) END AS "tagSelection",
    NULL::json AS tag,false AS "hasTagOverride",
@@ -36,7 +36,7 @@ export async function narrationRows(db:Pick<PrismaClient,'$queryRaw'>,userId:num
  `);
  if(scope.source!=='BANK')queries.push(Prisma.sql`
   SELECT l.id,cs."accountId",l.timestamp,l.amount,l.direction,NULL::text AS notes,l.description,
-   NULL::text AS "referenceId",NULL::text AS "transferGroup",'CREDIT_CARD'::text AS "reviewSource",COALESCE(NULLIF(a.nickname,''),p.name) AS "accountName",
+   NULL::text AS "referenceId",NULL::text AS "transferGroup",l.automation,'CREDIT_CARD'::text AS "reviewSource",COALESCE(NULLIF(a.nickname,''),p.name) AS "accountName",
    json_build_object('nickname',a.nickname,'product',json_build_object('name',p.name)) AS account,
    NULL::json AS "tagSelection",
    CASE WHEN tag.id IS NOT NULL THEN json_build_object('id',tag.id,'name',tag.name,'kind',tag.kind,'color',tag.color) END AS tag,

@@ -43,6 +43,7 @@ export interface Instrument {
 }
 
 export interface FinancialAccount {
+  ownerName?: string | null;
   account_id: number;
   bank: string;
   account_type: AccountType;
@@ -104,6 +105,7 @@ export interface Transaction {
   direction: TxnDirection;
   merchant: string;
   notes?: string;
+  userNote?: string | null;
   created_at: string;
   account?: {
     account_id: number;

@@ -5,7 +5,7 @@ import type { NextConfig } from "next";
 
 // Fingerprint public application code so deployments cannot reuse older chart payloads.
 const cacheHash=createHash('sha256');
-cacheHash.update('insights-schema:10');
+cacheHash.update('insights-schema:15');
 function hashSource(directory:string){
  if(!existsSync(directory))return;
  for(const entry of readdirSync(directory,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){

@@ -17,5 +17,12 @@ export function datePrefix(value:string,period?:{from:string;to:string}|null):{d
 export function statementPeriodFromText(text:string):{from:string;to:string}|null{
  const pattern=new RegExp(`(${FULL_CARD_DATE.source})\\s*(?:-|–|to)\\s*(${FULL_CARD_DATE.source})`,'ig');
  for(const match of text.matchAll(pattern)){try{const from=cardDate(match[1]),to=cardDate(match[2]);if(from<=to&&Date.parse(to)-Date.parse(from)<=65*86400000)return {from,to};}catch{}}
+ // AU prints the year only at the end of a period, including across December/January.
+ const short=new RegExp(`(\\d{1,2}\\s+${MONTH})\\s*(?:-|–|to)\\s*(${FULL_CARD_DATE.source})`,'ig');
+ for(const match of text.matchAll(short)){try{
+  const to=cardDate(match[2]);let year=Number(to.slice(0,4)),from=cardDate(`${match[1]} ${year}`);
+  if(from>to)from=cardDate(`${match[1]} ${--year}`);
+  if(Date.parse(to)-Date.parse(from)<=65*86400000)return {from,to};
+ }catch{}}
  return null;
 }

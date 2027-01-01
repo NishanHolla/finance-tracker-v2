@@ -7,15 +7,17 @@ import {orderedRules,resolveTag} from '../tags/resolve';
 import {normalizeNarration,isStandardTag,tagAcceptsDirection} from '../tags/constants';
 import {narrationRows} from './narration-rows';
 import {resolveCardLine} from './card-breakdown';
+import {excludeReconciliationRows} from './narration-reconciliation';
 export function reviewScope(body:any){
  const source=body?.source||'ALL';if(!['ALL','BANK','CREDIT_CARD'].includes(source))throw new InputError('Choose bank or credit-card narrations.');
  return {source,accountId:body?.accountId?accountId(body.accountId):null};
 }
 export async function narrationReview(db:any,userId:number,body:any={}){
  const scope=reviewScope(body);
+ if(body?.sortByAmount!=null&&typeof body.sortByAmount!=='boolean')throw new InputError('Choose whether to sort by amount.');
  const [{tags,rules:catalogRules},rawRows]=await Promise.all([tagsCatalog(db,userId),narrationRows(db,userId,scope)]);
- const rules=orderedRules(catalogRules),rows=rawRows.map(row=>({...row,effectiveTag:row.reviewSource==='BANK'?resolveTag(row,rules):resolveCardLine(row,rules).effectiveTag}));
- const groups=groupPendingNarrations(rows,tags);
+ const rules=orderedRules(catalogRules),rows=(await excludeReconciliationRows(db,userId,rawRows)).map(row=>({...row,effectiveTag:row.reviewSource==='BANK'?resolveTag(row,rules):resolveCardLine(row,rules).effectiveTag}));
+ const groups=groupPendingNarrations(rows,tags,body.sortByAmount===true);
  const skipKeys=Array.isArray(body?.skipKeys)?body.skipKeys:[];
  if(skipKeys.length>5000||skipKeys.some((key:any)=>typeof key!=='string'||key.length>500))throw new InputError('Too many skipped groups. Close and reopen the review.');
  const visible=groups.filter(g=>!skipKeys.includes(g.key));
@@ -31,7 +33,7 @@ export async function changeNarrationReview(db:any,userId:number,body:any){
   const [{tags,rules:catalogRules},rawRows]=await Promise.all([tagCatalogRows(tx,userId),narrationRows(tx,userId,body.action==='preview'?{source:'ALL',accountId:null}:scope)]);
   const rules=orderedRules(catalogRules);
   const workspaceRows=rawRows.map(row=>({...row,effectiveTag:row.reviewSource==='BANK'?resolveTag(row,rules):resolveCardLine(row,rules).effectiveTag}));
-  const rows=workspaceRows.filter(row=>(scope.source==='ALL'||scope.source===row.reviewSource)&&(!scope.accountId||row.accountId===scope.accountId));
+  const rows=(await excludeReconciliationRows(tx,userId,workspaceRows)).filter(row=>(scope.source==='ALL'||scope.source===row.reviewSource)&&(!scope.accountId||row.accountId===scope.accountId));
   const group=groupPendingNarrations(rows,tags).find(g=>g.key===body.groupKey);
   if(!group)throw new InputError('This narration group changed or was classified. Refresh the review.',409);
   const tag=tags.find((t:any)=>t.id===Number(body.tagId));if(!tag||!isStandardTag(tag)||!tagAcceptsDirection(tag.kind,group.direction))throw new InputError('Choose a valid category for these entries.');
